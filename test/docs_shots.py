@@ -47,6 +47,24 @@ def main():
             pg.click('#lsChannel [data-channel="대면"]')
             pg.wait_for_timeout(400)
 
+            # 탭 ⑥ 매월 적립형 연금 (기본 조건 = 기준 사이트와 같은 1981-11-11·남·월 100만·10년납·65세)
+            pg.click('#tabbar .tab[data-tab="monthly"]')
+            pg.wait_for_timeout(800)
+            pg.screenshot(path=os.path.join(DOCS, "screenshot-tab6-monthly.png"), full_page=True)
+            pg.emulate_media(media="print")
+            pg.wait_for_timeout(500)
+            pdf6 = os.path.join(DOCS, "tab6-report-example.pdf")
+            pg.pdf(path=pdf6, format="A4", print_background=True,
+                   margin={"top": "9mm", "bottom": "9mm", "left": "10mm", "right": "10mm"})
+            pg.emulate_media(media="screen")
+            try:
+                import fitz
+                d6 = fitz.open(pdf6)
+                print("tab6 A4 pages:", d6.page_count)
+                d6[0].get_pixmap(dpi=115).save(os.path.join(DOCS, "screenshot-tab6-report.png"))
+            except Exception as e:  # noqa: BLE001
+                print("tab6 pdf preview skip:", e)
+
             # 통합 사례: 기본 2개를 빼고 해외 4사·ITA 상품을 담아 4개 비교 → A4 리포트
             pg.click('#tabbar .tab[data-tab="compare"]')
             pg.wait_for_timeout(300)
@@ -90,6 +108,9 @@ def main():
             mp.click('#tabbar .tab[data-tab="lumpsum"]')
             mp.wait_for_timeout(700)
             mp.screenshot(path=os.path.join(DOCS, "screenshot-mobile-tab5.png"), full_page=True)
+            mp.click('#tabbar .tab[data-tab="monthly"]')
+            mp.wait_for_timeout(800)
+            mp.screenshot(path=os.path.join(DOCS, "screenshot-tab6-mobile.png"), full_page=True)
             print("scrollW:", mp.evaluate("document.documentElement.scrollWidth"))
             b.close()
     finally:

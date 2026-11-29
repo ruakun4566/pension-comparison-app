@@ -60,6 +60,10 @@
       <span class="tab-no">5</span>
       <span class="tab-txt"><b>일시납 연금</b><small>거치 3·5년 → 종신연금 · 세제 비교</small></span>
     </button>
+    <button type="button" class="tab" role="tab" aria-selected="false" data-tab="monthly">
+      <span class="tab-no">6</span>
+      <span class="tab-txt"><b>매월 적립형 연금</b><small>확정금리형 변액·비변액 9종 · KDB 선지급</small></span>
+    </button>
   </nav>
 
   <main class="main">
@@ -534,6 +538,152 @@
       </p>
     </div>
 
+    <!-- ================= 탭 6 : 국내 매월 적립형 연금 ================= -->
+    <div class="tabpanel" id="tab-monthly" role="tabpanel" data-panel="monthly" hidden>
+
+      <section class="card no-print">
+        <div class="card-head">
+          <h2>매월 적립형 연금 조건</h2>
+          <span class="hint">보험나이 자동 계산 · 최대 80세 (트래블PRO 등 85세) · 기준일 <b id="moToday">—</b></span>
+        </div>
+
+        <div class="mo-inputs">
+          <label class="field">
+            <span>고객명</span>
+            <input id="moName" type="text" placeholder="예) 김고객" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>생년월일</span>
+            <input id="moDob" type="date" value="1981-11-11" />
+          </label>
+          <div class="field">
+            <span>성별</span>
+            <div class="seg seg--sm" id="moGender" role="group" aria-label="성별">
+              <button type="button" class="seg-btn is-on" data-gender="남자">남자</button>
+              <button type="button" class="seg-btn" data-gender="여자">여자</button>
+            </div>
+          </div>
+          <label class="field">
+            <span>월 납입금액 (원)</span>
+            <input id="moMonthly" type="text" inputmode="numeric" value="1,000,000" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>납입년수 (년)</span>
+            <input id="moPay" type="number" min="1" max="30" step="1" value="10" />
+          </label>
+          <label class="field">
+            <span>연금개시 나이 (세)</span>
+            <input id="moStart" type="number" min="30" max="85" step="1" value="65" />
+          </label>        </div>
+
+        <div class="mo-quick-row">
+          <div class="mo-quick-grp"><span class="mo-quick-label">월 납입</span><div class="quick-row" id="moQuickMonthly"></div></div>
+          <div class="mo-quick-grp"><span class="mo-quick-label">납입년수</span><div class="quick-row" id="moQuickPay"></div></div>
+          <div class="mo-quick-grp"><span class="mo-quick-label">개시나이</span><div class="quick-row" id="moQuickStart"></div></div>
+        </div>
+
+        <div class="summary-strip" id="moSummary"></div>
+        <p class="hint" id="moWarn" hidden></p>
+      </section>
+
+      <section class="card no-print">
+        <div class="card-head">
+          <h2>추천 상품 TOP 1~3</h2>
+          <span class="hint" id="moTopNote">월 수령액 기준</span>
+        </div>
+        <div class="mo-top3" id="moTop3"></div>
+        <p class="hint" id="moTopNotice"></p>
+      </section>
+
+      <section class="card no-print">
+        <div class="card-head">
+          <h2>보험사별 년·월 수령액 한눈에 비교</h2>
+          <span class="hint" id="moChartSub"></span>
+        </div>
+        <div class="mo-bars" id="moBars"></div>
+        <p class="hint" id="moChartNote">막대 길이는 월 수령액 비율입니다. 빨간 회사명은 85세 연금개시가 가능한 상품입니다.</p>
+      </section>
+
+      <section class="card table-card no-print">
+        <div class="card-head">
+          <h2>보험사별 연금 수령액 및 가입조건 상세 비교</h2>
+          <span class="hint">* 빨간색 회사명은 85세 연금개시 가능</span>
+        </div>
+        <div class="table-scroll mo-table-scroll"><table class="mo-table" id="moTable"></table></div>
+        <p class="footnote" id="moNoteFootnote"></p>
+      </section>
+
+      <section class="card no-print">
+        <div class="card-head">
+          <h2>KDB 연금선지급 비교</h2>
+          <span class="hint" id="moAdvMeta"></span>
+        </div>
+        <div class="field field--terms">
+          <span>선지급률</span>
+          <div class="seg seg--sm" id="moAdvRate" role="group" aria-label="선지급률"></div>
+        </div>
+        <div class="table-scroll mo-table-scroll"><table class="mo-table" id="moAdvTable"></table></div>
+        <div class="mo-adv-split" id="moAdvSplit"></div>
+      </section>
+
+      <section class="card mo-sheet-card" id="moSheet">
+        <div class="card-head no-print">
+          <h2>비교안내장</h2>
+          <div class="mo-sheet-actions">
+            <span class="hint">이 탭에서 인쇄하면 안내장만 A4로 출력됩니다</span>
+            <button type="button" class="btn btn-gold" id="moPrint"><span class="ico">⎙</span> 비교안내장 인쇄 / PDF</button>
+          </div>
+        </div>
+        <div class="mo-checks no-print" id="moChecks"></div>
+
+        <div class="mo-sheet" id="moSheetBody">
+          <div class="mo-sheet-top">
+            <div class="mo-sheet-brand">든든한 금융파트너스 · 전경일 대표</div>
+            <h3>국내 매월 적립형 연금 비교 제안서</h3>
+            <div class="mo-sheet-sub">작성일: <span id="moSheetDate">—</span> &nbsp;|&nbsp; 상담문의: 카카오채널 <b>든든한 금융파트너스</b> (pf.kakao.com/_QZdWX)</div>
+          </div>
+
+          <div class="mo-sheet-meta">
+            <table class="mo-table mo-table--mini">
+              <tr><th class="mo-rowhead">고객명</th><td id="moSheetName">—</td></tr>
+              <tr><th class="mo-rowhead">생년월일 (보험나이)</th><td id="moSheetDob">—</td></tr>
+              <tr><th class="mo-rowhead">성별</th><td id="moSheetGender">—</td></tr>
+              <tr><th class="mo-rowhead">월 납입금액 / 납입기간</th><td id="moSheetPay">—</td></tr>
+              <tr><th class="mo-rowhead">연금개시 나이 / 총 납입액</th><td id="moSheetStart">—</td></tr>
+            </table>
+            <table class="mo-table mo-table--mini">
+              <thead><tr><th style="width:32%">보험사</th><th>비교 상품명</th></tr></thead>
+              <tbody id="moSheetProducts"></tbody>
+            </table>
+          </div>
+
+          <div class="mo-note"><b>예금자보호법 안내:</b> 상품 예금자보호법 적용대상 여부를 꼭 확인하세요. (2016년 6월 이후 변액보험 상품 중에서도 최저보증(연금기준액 보증 등) 부분은 예금자보호 대상에 적용됩니다.)</div>
+
+          <div class="table-scroll mo-table-scroll"><table class="mo-table" id="moSheetTable"></table></div>
+
+          <div class="mo-note mo-note--stack" id="moSheetDeathNote"></div>
+          <div class="mo-note mo-note--stack" id="moSheetProductNote"></div>
+          <p class="mo-sheet-foot" id="moSheetFoot"></p>
+        </div>
+      </section>
+
+      <details class="card adv no-print" id="moRatesCard">
+        <summary>보험사 요율표 설정 — 확정금리·지급률·장기유지보너스 원본 대조</summary>
+        <div class="mo-rate-toolbar">
+          <span class="hint" id="moRatesDirty" hidden>수정한 요율이 저장되지 않았습니다</span>
+          <div class="mo-rate-actions">
+            <button type="button" class="btn-mini" id="moRatesSave">저장</button>
+            <button type="button" class="btn-mini" id="moRatesExport">JSON 내보내기</button>
+            <button type="button" class="btn-mini" id="moRatesReset">전체 초기화</button>
+          </div>
+        </div>
+        <div id="moEditor"></div>
+        <p class="hint">값을 고치면 위 비교표·안내장이 바로 다시 계산됩니다. 저장하면 이 브라우저에 남고, 초기화하면 위 데이터 파일의 원본으로 돌아갑니다.</p>
+      </details>
+
+      <p class="footnote no-print" id="moFootFootnote"></p>
+    </div>
+
   </main>
 </div>
 
@@ -702,11 +852,13 @@
 
 <script src="data/presets-data.js"></script>
 <script src="data/lumpsum-data.js"></script>
+<script src="data/monthly-data.js"></script>
 <script src="data.js"></script>
 <script src="app.js"></script>
 <script src="intl.js"></script>
 <script src="ita.js"></script>
 <script src="presets.js"></script>
 <script src="lumpsum.js"></script>
+<script src="monthly.js"></script>
 </body>
 </html>

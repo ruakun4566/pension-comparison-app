@@ -2,3 +2,6 @@
 __pycache__/
 *.pyc
 screenshots/
+
+# 참고 사이트 원본 보관 (저장소에는 올리지 않음)
+data/source/wealthvisor/

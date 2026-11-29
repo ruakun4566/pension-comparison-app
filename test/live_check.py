@@ -34,8 +34,8 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append("pageerror: " + str(e)))
     pg.goto(URL, wait_until="networkidle")
     pg.wait_for_timeout(900)
-    chk("live 탭5개 한줄 노출", pg.locator("#tabbar .tab").count() == 5 and
-        pg.evaluate("document.querySelector('#tabbar .tab[data-tab=\"lumpsum\"]').getBoundingClientRect().right <= window.innerWidth + 1"))
+    chk("live 탭6개 한줄 노출", pg.locator("#tabbar .tab").count() == 6 and
+        pg.evaluate("document.querySelector('#tabbar .tab[data-tab=\"monthly\"]').getBoundingClientRect().right <= window.innerWidth + 1"))
     chk("live 카카오 배지", pg.locator("#kakaoFloat").is_visible())
     chk("live 카카오 배지 링크", pg.locator("#kakaoFloat").get_attribute("href") == "https://pf.kakao.com/_QZdWX")
     pg.screenshot(path=os.path.join(DOCS, "live-tab1.png"), full_page=True)
@@ -114,12 +114,47 @@ with sync_playwright() as p:
     pg.screenshot(path=os.path.join(DOCS, "tab5-lumpsum-banka-live.png"), full_page=True)
     pg.click('#lsChannel [data-channel="대면"]')
     pg.wait_for_timeout(400)
+
+    # ---------- 탭 6 : 국내 매월 적립형 연금 ----------
+    pg.click('#tabbar .tab[data-tab="monthly"]')
+    pg.wait_for_timeout(800)
+    chk("live 탭6 패널", pg.locator("#tab-monthly").is_visible())
+    sm6 = pg.locator("#moSummary").inner_text().replace("\n", " ")
+    chk("live 탭6 요약(보험나이·총납입)", "45세" in sm6 and "120,000,000원" in sm6, sm6[:120])
+    chk("live 탭6 TOP3 3장", pg.locator(".mo-top-card").count() == 3, pg.locator(".mo-top-card").count())
+    chk("live 탭6 1위 IBK 1,371,627원", "1,371,627원" in pg.locator("#moTop3").inner_text())
+    res6 = {r["id"]: r for r in pg.evaluate("window.__monthlyTab.results()")}
+    chk("live 탭6 9사 계산(미충족 2)", len(res6) == 9 and sum(1 for r in res6.values() if not r["valid"]) == 2)
+    chk("live 탭6 상세표 20행", pg.locator("#moTable tbody tr").count() == 20, pg.locator("#moTable tbody tr").count())
+    chk("live 탭6 안내장 표", pg.locator("#moSheetTable tbody tr").count() == 16,
+        pg.locator("#moSheetTable tbody tr").count())
+    pg.screenshot(path=os.path.join(DOCS, "tab6-monthly-live.png"), full_page=True)
+    pg.emulate_media(media="print")
+    pg.wait_for_timeout(400)
+    chk("live 탭6 인쇄 안내장만", pg.locator("#moSheetBody").is_visible() and
+        not pg.locator("#tab-compare").is_visible())
+    pdf6 = os.path.join(DOCS, "tab6-report-live.pdf")
+    pg.pdf(path=pdf6, format="A4", print_background=True,
+           margin={"top": "9mm", "bottom": "9mm", "left": "10mm", "right": "10mm"})
+    pg.emulate_media(media="screen")
+    import fitz
+    d6 = fitz.open(pdf6)
+    chk("live 탭6 PDF 1장", d6.page_count == 1, d6.page_count)
+    t6 = d6[0].get_text().replace("\n", "").replace(" ", "")
+    chk("live 탭6 PDF 제목·금액", "국내매월적립형연금비교제안서" in t6 and "1,371,627원" in t6, t6[:120])
+    d6[0].get_pixmap(dpi=105).save(os.path.join(DOCS, "tab6-report-page-live.png"))
     mp.click('#tabbar .tab[data-tab="lumpsum"]')
     mp.wait_for_timeout(700)
     chk("live 모바일 탭5 계산(대면)", "395,095원" in mp.locator("#lsSummary").inner_text(),
         mp.locator("#lsSummary").inner_text()[:120])
     chk("live 모바일 탭5 판매채널 5버튼", mp.locator("#lsChannel .seg-btn").count() == 5)
     mp.screenshot(path=os.path.join(DOCS, "tab5-lumpsum-mobile-live.png"), full_page=True)
+    mp.click('#tabbar .tab[data-tab="monthly"]')
+    mp.wait_for_timeout(800)
+    chk("live 모바일 탭6 가로스크롤 없음", mp.evaluate("document.documentElement.scrollWidth") <= 400,
+        mp.evaluate("document.documentElement.scrollWidth"))
+    chk("live 모바일 탭6 요약", "120,000,000원" in mp.locator("#moSummary").inner_text())
+    mp.screenshot(path=os.path.join(DOCS, "tab6-monthly-mobile-live.png"), full_page=True)
     chk("live 콘솔 에러 없음", not errs, errs[:4])
     b.close()
 print("=== %d checks, %d failed ===" % (len(res), sum(1 for r in res if not r[1])))

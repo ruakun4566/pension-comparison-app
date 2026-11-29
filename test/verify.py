@@ -104,7 +104,7 @@ def main():
 
             # ============ 1. 탭 1 기본 ============
             check("title", "통합" in page.title(), page.title())
-            check("탭 5개", page.locator("#tabbar .tab").count() == 5)
+            check("탭 6개", page.locator("#tabbar .tab").count() == 6)
             check("기본 활성 탭 = 한눈에 비교", page.locator('#tabbar .tab[data-tab="compare"]').get_attribute("aria-selected") == "true")
             check("비교표 초기 4열", page.locator("#cmpTable thead .plan-head").count() == 4)
             check("비교표 15행", page.locator("#cmpTable tbody tr").count() == 15)
@@ -530,6 +530,185 @@ def main():
             page.click('#lsFilter [data-filter="hybrid"]')
             page.wait_for_timeout(250)
 
+            # ============ 8d. 탭 6 : 국내 매월 적립형 연금 ============
+            page.click('#tabbar .tab[data-tab="monthly"]')
+            page.wait_for_timeout(500)
+            # 기준 사이트와 같은 조건으로 맞춘다 (1981-11-11 · 남 · 월 100만 · 10년납 · 65세 개시)
+            page.fill("#moDob", "1981-11-11")
+            page.dispatch_event("#moDob", "change")
+            page.click('#moGender [data-gender="남자"]')
+            page.click('#moQuickMonthly [data-monthly="1000000"]')
+            page.click('#moQuickPay [data-pay="10"]')
+            page.click('#moQuickStart [data-start="65"]')
+            page.wait_for_timeout(500)
+            check("탭6 패널 표시", page.locator("#tab-monthly").is_visible())
+            check("탭6 aria-selected", page.locator('#tabbar .tab[data-tab="monthly"]').get_attribute("aria-selected") == "true")
+            check("탭6 진입 시 탭5 숨김", not page.locator("#tab-lumpsum").is_visible())
+            sm6 = txt(page, "#moSummary").replace("\n", " ")
+            check("탭6 요약 — 보험나이 45세", "45세" in sm6, sm6[:80])
+            check("탭6 요약 — 총 납입 120,000,000원", "120,000,000원" in sm6, sm6[:120])
+            check("탭6 요약 — 개시까지 20년 · 거치 10년", "20년" in sm6 and "10년" in sm6, sm6[:140])
+            check("탭6 요약 — 1·2금리 적용기간 10년 / 0년", "10년 / 0년" in sm6, sm6)
+            check("탭6 요약 — 개시 예정일", "2046-11-30" in sm6, sm6)
+            check("탭6 빠른 버튼 — 월납 4·납기 6·개시 5",
+                  page.locator("#moQuickMonthly .mo-quick").count() == 4 and
+                  page.locator("#moQuickPay .mo-quick").count() == 6 and
+                  page.locator("#moQuickStart .mo-quick").count() == 5)
+
+            # --- 추천 TOP 3 / 차트 ---
+            check("탭6 TOP 3카드", page.locator(".mo-top-card").count() == 3, page.locator(".mo-top-card").count())
+            top6 = txt(page, "#moTop3")
+            check("탭6 1위 IBK 월 1,371,627원", "IBK" in top6 and "1,371,627원" in top6, top6[:120])
+            check("탭6 2위 IM마스터PRO 1,253,787원", "IM마스터PRO" in top6 and "1,253,787원" in top6)
+            check("탭6 3위 KDB비변액 1,158,712원", "KDB비변액" in top6 and "1,158,712원" in top6)
+            check("탭6 막대 9개", page.locator(".mo-bar-row").count() == 9)
+            check("탭6 막대 미충족 2개", page.locator(".mo-bar-none").count() == 2)
+            check("탭6 차트 부제 65세·남자", "65세 개시" in txt(page, "#moChartSub") and "남자" in txt(page, "#moChartSub"))
+
+            # --- 상세 비교표 (요율 엔진이 기준 사이트와 같은지) ---
+            check("탭6 상세표 20행", page.locator("#moTable tbody tr").count() == 20,
+                  page.locator("#moTable tbody tr").count())
+            heads6 = page.locator("#moTable thead th").all_inner_texts()
+            check("탭6 상세표 9개 보험사", len(heads6) == 10, heads6)
+            check("탭6 1위 열 1개", page.locator("#moTable th.is-top").count() == 1)
+            res6 = {r["id"]: r for r in page.evaluate("window.__monthlyTab.results()")}
+            check("탭6 IBK 연금기준액 264,400,000원", res6["ibk"]["pensionBase"] == 264400000, res6["ibk"])
+            check("탭6 IBK 년 수령액 16,271,811원", round(res6["ibk"]["annual"]) == 16271811, res6["ibk"]["annual"])
+            check("탭6 IBK 월 1,371,627원", round(res6["ibk"]["monthlyPay"]) == 1371627, res6["ibk"]["monthlyPay"])
+            check("탭6 IBK 적립률 220.3%", abs(res6["ibk"]["accumRate"] - 220.3333) < 0.01, res6["ibk"]["accumRate"])
+            check("탭6 KDB 월 1,128,985원", round(res6["kdb"]["monthlyPay"]) == 1128985, res6["kdb"]["monthlyPay"])
+            check("탭6 IM마스터 월 1,253,787원(절사)", res6["im_master"]["monthlyPay"] == 1253787, res6["im_master"]["monthlyPay"])
+            check("탭6 KDB비변액 · 신한 · IM세이프 · KB 월액",
+                  round(res6["kdb_nonvar"]["monthlyPay"]) == 1158712 and
+                  round(res6["shinhan"]["monthlyPay"]) == 801362 and
+                  round(res6["im_safe"]["monthlyPay"]) == 1078022 and
+                  round(res6["kb"]["monthlyPay"]) == 846159,
+                  [res6[k]["monthlyPay"] for k in ("kdb_nonvar", "shinhan", "im_safe", "kb")])
+            check("탭6 IM트래블 가입조건 미충족", not res6["im_travel"]["valid"] and "5·7년납" in res6["im_travel"]["reason"],
+                  res6["im_travel"]["reason"])
+            check("탭6 IM스타트 가입조건 미충족", not res6["im_start"]["valid"], res6["im_start"]["reason"])
+            check("탭6 가입조건 YES 뱃지", page.locator("#moTable .mo-yes").count() >= 30,
+                  page.locator("#moTable .mo-yes").count())
+            page.screenshot(path=os.path.join(SHOT, "23-tab6-적립형.png"), full_page=True)
+
+            # --- 성별·납입년수·개시나이 전환 ---
+            page.click('#moGender [data-gender="여자"]')
+            page.wait_for_timeout(400)
+            fem = {r["id"]: r for r in page.evaluate("window.__monthlyTab.results()")}
+            check("탭6 여자 지급률 반영(IBK 감소)", fem["ibk"]["monthlyPay"] < res6["ibk"]["monthlyPay"],
+                  (fem["ibk"]["monthlyPay"], res6["ibk"]["monthlyPay"]))
+            page.click('#moGender [data-gender="남자"]')
+            page.click('#moQuickPay [data-pay="20"]')
+            page.wait_for_timeout(400)
+            sm20 = txt(page, "#moSummary").replace("\n", " ")
+            check("탭6 20년납 — 총 납입 240,000,000원 · 거치 0년", "240,000,000원" in sm20 and "거치년수 0년" in sm20, sm20)
+            page.click('#moQuickStart [data-start="70"]')
+            page.wait_for_timeout(400)
+            sm70 = txt(page, "#moSummary").replace("\n", " ")
+            check("탭6 70세 개시 — 남은년수 25년 · 거치 5년",
+                  "25년" in sm70 and "거치년수 5년" in sm70, sm70)
+            page.click('#moQuickPay [data-pay="10"]')
+            page.click('#moQuickStart [data-start="65"]')
+            page.wait_for_timeout(400)
+
+            # --- KDB 연금선지급 ---
+            check("탭6 선지급률 버튼 4개", page.locator("#moAdvRate .seg-btn").count() == 4)
+            check("탭6 선지급 기본 20%", page.evaluate("window.__monthlyTab.state()")["advRate"] == 20)
+            adv20 = txt(page, "#moAdvTable")
+            check("탭6 선지급 20% — 일시금 49,270,000원", "49,270,000원" in adv20, adv20[:200])
+            page.click('#moAdvRate [data-adv="40"]')
+            page.wait_for_timeout(450)
+            adv40 = txt(page, "#moAdvTable")
+            check("탭6 선지급 40% — 변액은 30% 상한", "최대 30% 선지급" in adv40, adv40[:200])
+            check("탭6 선지급 40% — 변액 73,905,000원", "73,905,000원" in adv40, adv40[:240])
+            check("탭6 선지급 40% — 비변액 98,540,000원", "98,540,000원" in adv40, adv40[:240])
+            check("탭6 선지급 분할표 2블록", page.locator(".mo-split-block").count() == 2)
+            check("탭6 선지급 10년·5년 분할 문구", "10년 분할" in txt(page, "#moAdvSplit") and "5년 분할" in txt(page, "#moAdvSplit"))
+            page.click('#moAdvRate [data-adv="20"]')
+            page.wait_for_timeout(300)
+
+            # --- 비교안내장 ---
+            check("탭6 안내장 보험사 체크 9개", page.locator("#moChecks input").count() == 9)
+            check("탭6 안내장 기본 선택 3사", page.locator("#moChecks input:checked").count() == 3)
+            check("탭6 안내장 표 16행", page.locator("#moSheetTable tbody tr").count() == 16,
+                  page.locator("#moSheetTable tbody tr").count())
+            sheet_txt = txt(page, "#moSheetBody")
+            check("탭6 안내장 제목", "국내 매월 적립형 연금 비교 제안서" in sheet_txt, sheet_txt[:80])
+            check("탭6 안내장 상담문의 카카오채널", "든든한 금융파트너스" in sheet_txt and "pf.kakao.com/_QZdWX" in sheet_txt)
+            check("탭6 안내장 예금자보호 안내", "예금자보호법" in sheet_txt)
+            check("탭6 안내장 사망보험금 기준", "사망보험금 기준" in sheet_txt)
+            page.uncheck('#moChecks input[value="ibk"]')
+            page.wait_for_timeout(400)
+            check("탭6 안내장 보험사 해제 시 열 감소", page.locator("#moSheetTable thead th").count() == 3,
+                  page.locator("#moSheetTable thead th").count())
+            page.check('#moChecks input[value="ibk"]')
+            page.wait_for_timeout(300)
+
+            # --- 보험사 요율표 설정 ---
+            page.click("#moRatesCard > summary")
+            page.wait_for_timeout(400)
+            check("탭6 요율표 9개 카드", page.locator(".mo-rate-card").count() == 9)
+            check("탭6 요율 입력 441개", page.locator(".mo-raw").count() == 441, page.locator(".mo-raw").count())
+            r1_ibk = page.locator('.mo-raw[data-ci="1"][data-field="r1"]')
+            check("탭6 요율 IBK 제1금리 8.0", r1_ibk.input_value() == "8")
+            r1_ibk.fill("8.5")
+            r1_ibk.dispatch_event("change")
+            page.wait_for_timeout(450)
+            edit = {r["id"]: r for r in page.evaluate("window.__monthlyTab.results()")}
+            check("탭6 요율 수정 즉시 재계산", edit["ibk"]["pensionBase"] == 273425000, edit["ibk"]["pensionBase"])
+            check("탭6 요율 수정 — 저장 전 표시", page.locator("#moRatesDirty").is_visible())
+            page.click('.mo-rate-card[data-ci="1"] [data-reset]')
+            page.wait_for_timeout(450)
+            back = {r["id"]: r for r in page.evaluate("window.__monthlyTab.results()")}
+            check("탭6 회사별 초기화 복원", back["ibk"]["pensionBase"] == 264400000, back["ibk"]["pensionBase"])
+
+            # --- 탭 ① 비교표에 담기 ---
+            page.click('.mo-top-card[data-id="ibk"] [data-add="ibk"]')
+            page.wait_for_timeout(500)
+            added = [p for p in page.evaluate("window.__pensionApp.getState().plans") if p["sourceKey"] == "monthly:ibk"]
+            check("탭6 IBK를 탭 ①에 담기", len(added) == 1 and "IBK" in added[0]["name"], added[:1])
+            check("탭6 담은 상품 월 수령액", bool(added) and round(added[0]["payoutMonthly"]) == 1371627, added[:1])
+
+            # --- 저장/복원 ---
+            page.click('#moQuickStart [data-start="70"]')
+            page.click('#moGender [data-gender="여자"]')
+            page.wait_for_timeout(400)
+            page.reload(wait_until="networkidle")
+            page.wait_for_timeout(600)
+            page.click('#tabbar .tab[data-tab="monthly"]')
+            page.wait_for_timeout(500)
+            st6 = page.evaluate("window.__monthlyTab.state()")
+            check("탭6 조건 복원(개시나이·성별·월납·납기)",
+                  st6["startAge"] == 70 and st6["gender"] == "여자" and st6["monthly"] == 1000000 and st6["payYears"] == 10, st6)
+            page.click('#moQuickStart [data-start="65"]')
+            page.click('#moGender [data-gender="남자"]')
+            page.wait_for_timeout(400)
+
+            # --- 탭 6에서 인쇄 → 비교안내장만 A4 ---
+            page.emulate_media(media="print")
+            page.wait_for_timeout(400)
+            check("탭6 인쇄 — 탭1 리포트 숨김", not page.locator("#tab-compare").is_visible())
+            check("탭6 인쇄 — 탭6 표시", page.locator("#tab-monthly").is_visible())
+            check("탭6 인쇄 — 입력·상세표 숨김", not page.locator("#tab-monthly .mo-inputs").is_visible() and
+                  not page.locator("#moTable").is_visible())
+            check("탭6 인쇄 — 안내장 표시", page.locator("#moSheetBody").is_visible())
+            pdf6 = os.path.join(SHOT, "tab6-report.pdf")
+            page.pdf(path=pdf6, format="A4", print_background=True,
+                     margin={"top": "9mm", "bottom": "9mm", "left": "10mm", "right": "10mm"})
+            page.emulate_media(media="screen")
+            try:
+                import fitz
+                d6 = fitz.open(pdf6)
+                check("탭6 PDF 1장", d6.page_count == 1, d6.page_count)
+                t6 = d6[0].get_text().replace("\n", "").replace(" ", "")
+                check("탭6 PDF 제목", "국내매월적립형연금비교제안서" in t6, t6[:120])
+                check("탭6 PDF 금액", "1,371,627원" in t6)
+                d6[0].get_pixmap(dpi=105).save(os.path.join(SHOT, "24-tab6-인쇄.png"))
+            except Exception as e:  # noqa: BLE001
+                check("탭6 PDF 확인", False, e)
+            page.click('#tabbar .tab[data-tab="lumpsum"]')
+            page.wait_for_timeout(400)
+
             # ============ 9. A4 리포트 (탭 5에서 인쇄해도 탭 1 리포트) ============
             page.emulate_media(media="print")
             page.wait_for_timeout(400)
@@ -598,6 +777,15 @@ def main():
                   mp.locator("#lsSummary").inner_text()[:140])
             check("모바일 탭5 판매채널 버튼 5개", mp.locator("#lsChannel .seg-btn").count() == 5)
             check("모바일 탭5 카드 1열", mp.evaluate("getComputedStyle(document.querySelector('#lsCards')).gridTemplateColumns.split(' ').length") == 1)
+            mp.click('#tabbar .tab[data-tab="monthly"]')
+            mp.wait_for_timeout(700)
+            check("모바일 탭6 가로 스크롤 없음", mp.evaluate("document.documentElement.scrollWidth") <= 400,
+                  mp.evaluate("document.documentElement.scrollWidth"))
+            check("모바일 탭6 요약 2열", mp.evaluate("getComputedStyle(document.querySelector('#moSummary')).gridTemplateColumns.split(' ').length") == 2)
+            check("모바일 탭6 TOP 카드 1열", mp.evaluate("getComputedStyle(document.querySelector('#moTop3')).gridTemplateColumns.split(' ').length") == 1)
+            check("모바일 탭6 계산", "120,000,000원" in mp.locator("#moSummary").inner_text(),
+                  mp.locator("#moSummary").inner_text()[:120])
+            mp.screenshot(path=os.path.join(SHOT, "25-mobile-tab6.png"), full_page=True)
             mp.screenshot(path=os.path.join(SHOT, "20-mobile-tab5.png"), full_page=True)
             m.close()
 
