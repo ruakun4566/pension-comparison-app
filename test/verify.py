@@ -549,7 +549,11 @@ def main():
             check("탭6 요약 — 총 납입 120,000,000원", "120,000,000원" in sm6, sm6[:120])
             check("탭6 요약 — 개시까지 20년 · 거치 10년", "20년" in sm6 and "10년" in sm6, sm6[:140])
             check("탭6 요약 — 1·2금리 적용기간 10년 / 0년", "10년 / 0년" in sm6, sm6)
-            check("탭6 요약 — 개시 예정일", "2046-11-30" in sm6, sm6)
+            # 개시 예정일은 화면 기준일(#moToday) + 개시까지 남은년수(20년)로 계산되므로
+            # 실행 날짜에 따라 달라진다(고정 문자열로 두면 매일 실패).
+            _t6 = txt(page, "#moToday").strip().split("-")
+            _exp6 = "%04d-%s-%s" % (int(_t6[0]) + 20, _t6[1], _t6[2])
+            check("탭6 요약 — 개시 예정일", _exp6 in sm6, sm6)
             check("탭6 빠른 버튼 — 월납 4·납기 6·개시 5",
                   page.locator("#moQuickMonthly .mo-quick").count() == 4 and
                   page.locator("#moQuickPay .mo-quick").count() == 6 and
