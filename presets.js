@@ -34,6 +34,55 @@
     return out;
   }
   function sortNum(a, b) { return a - b; }
+  /* 고객 나이보다 어린 나이의 설계는 실제 가입 조건과 다르므로, 고객 나이 이상에서 가장 가까운 값을 고른다.
+     고객이 표에 있는 최고 나이보다 많으면 그 최고 나이를 쓴다. */
+  function atOrAbove(values, target) {
+    var above = values.filter(function (v) { return Number(v) >= Number(target); }).sort(sortNum);
+    if (above.length) return Number(above[0]);
+    var sorted = values.slice().sort(sortNum);
+    return sorted.length ? Number(sorted[sorted.length - 1]) : null;
+  }
+
+  /* ---------- 탭 ① 상담정보 연동 (가입나이 · 연금개시나이) ---------- */
+  /* 실측 프리셋은 가입나이 1·5·10·15·20·30·40·50·60·70세에만 있다. 고객 나이에 가장 가까운 실측 가입나이로 맞춘다. */
+  var linkNote = { age: null, retire: null };
+
+  function renderLinkNote() {
+    var el = $('#presetLinkNote');
+    if (!el) return;
+    var bits = [];
+    if (linkNote.age != null) {
+      var same = String(linkNote.age) === state.join;
+      bits.push('상담정보 고객 <b>' + linkNote.age + '세</b> → 실측 가입나이 <b>만 ' + state.join + '세</b>'
+        + (same ? ' (같은 나이)' : (Number(state.join) > linkNote.age ? ' (고객 나이 이상 가장 가까운 실측 나이)' : ' (표에 있는 최고 나이)')));
+    }
+    if (linkNote.retire != null) {
+      bits.push('목표 은퇴 <b>' + linkNote.retire + '세</b> → 연금개시 <b>' + state.start + '세</b>');
+    }
+    if (!bits.length) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    el.innerHTML = bits.join(' · ') + ' 기준으로 표시 중입니다. 아래 필터에서 직접 바꾸면 상담정보에도 반영됩니다.';
+  }
+
+  function applyCustomer(d) {
+    var c = (d && d.customer) || {};
+    var changed = false;
+    if (c.age !== '' && c.age != null) {
+      var j = atOrAbove(uniq(rows.map(function (r) { return r.joinMan; })), c.age);
+      linkNote.age = Math.round(Number(c.age));
+      if (j != null && String(j) !== state.join) { state.join = String(j); changed = true; }
+    }
+    if (c.retireAge !== '' && c.retireAge != null) {
+      var s = atOrAbove(uniq(rows.map(function (r) { return r.start; })), c.retireAge);
+      linkNote.retire = Math.round(Number(c.retireAge));
+      if (s != null && String(s) !== state.start) { state.start = String(s); changed = true; }
+    }
+    var jSel = $('#presetJoin'), sSel = $('#presetStart');
+    if (jSel) jSel.value = state.join;
+    if (sSel) sSel.value = state.start;
+    if (changed) render();
+    renderLinkNote();
+  }
 
   function fillSelect(el, label, values, allLabel) {
     var html = '<option value="all">' + allLabel + '</option>';
@@ -65,6 +114,16 @@
     [[cSel, 'company'], [pSel, 'premium'], [tSel, 'term'], [jSel, 'join'], [sSel, 'start'], [stSel, 'status']].forEach(function (pair) {
       pair[0].addEventListener('change', function () {
         state[pair[1]] = pair[0].value;
+        var app = window.APP_CUSTOMER;
+        if (pair[1] === 'join') {
+          linkNote.age = state.join === 'all' ? null : Number(state.join);
+          if (app && app.update && state.join !== 'all') app.update({ age: Number(state.join) }, 'preset');
+        }
+        if (pair[1] === 'start') {
+          linkNote.retire = state.start === 'all' ? null : Number(state.start);
+          if (app && app.update && state.start !== 'all') app.update({ retireAge: Number(state.start) }, 'preset');
+        }
+        renderLinkNote();
         render();
       });
     });
@@ -192,8 +251,21 @@
     $$('[data-kakao]').forEach(function (a) {
       a.href = a.getAttribute('data-kakao') === 'chat' ? KAKAO_CHAT : KAKAO_HOME;
     });
+    if (window.APP_CUSTOMER && window.APP_CUSTOMER.get) {
+      applyCustomer({ origin: 'init', customer: window.APP_CUSTOMER.get() });
+    }
+    if (window.APP_CUSTOMER && window.APP_CUSTOMER.on) {
+      window.APP_CUSTOMER.on(function (d) {
+        if (!d || d.origin === 'preset') return;
+        applyCustomer(d);
+      });
+    }
     render();
-    window.__presetTab = { refresh: render, state: function () { return Object.assign({}, state); } };
+    window.__presetTab = {
+      refresh: render,
+      state: function () { return Object.assign({}, state); },
+      applyCustomer: applyCustomer
+    };
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

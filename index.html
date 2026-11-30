@@ -66,6 +66,13 @@
     </button>
   </nav>
 
+  <!-- 백데이터 점검 상태 (data/sync-status.js) -->
+  <div class="sync-bar no-print" id="syncBar" hidden>
+    <span class="sync-dot" aria-hidden="true"></span>
+    <strong class="sync-title" id="syncTitle"></strong>
+    <span class="sync-summary" id="syncSummary"></span>
+  </div>
+
   <main class="main">
 
     <!-- 인쇄용 머리말 -->
@@ -87,7 +94,7 @@
       <section class="card setup no-print">
         <div class="card-head">
           <h2>상담 정보</h2>
-          <span class="hint">입력한 내용은 이 브라우저에 자동 저장됩니다</span>
+          <span class="hint">여기 입력한 값이 탭 ②~⑥에 함께 적용되고, 개별 탭에서 바꾼 값도 이곳에 반영됩니다</span>
         </div>
         <div class="setup-grid">
           <label class="field">
@@ -95,7 +102,11 @@
             <input id="custName" type="text" placeholder="예) 김고객" autocomplete="off" />
           </label>
           <label class="field">
-            <span>나이</span>
+            <span>생년월일</span>
+            <input id="custBirth" type="text" inputmode="numeric" placeholder="1980-12-16 / 801216" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>나이 (만 나이)</span>
             <input id="custAge" type="number" min="0" max="120" placeholder="예) 47" />
           </label>
           <label class="field">
@@ -111,6 +122,7 @@
             <input id="fxRate" type="number" min="0" step="10" placeholder="1400" />
           </label>
         </div>
+        <p class="hint">생년월일은 <b>1980-12-16</b> 또는 <b>801216</b> 형식 모두 됩니다. 넣으면 나이가 자동 계산되고, 나이를 고치면 생년월일의 연도가 함께 맞춰집니다.</p>
         <div class="chips" id="planChips" role="group" aria-label="비교할 플랜 선택"></div>
         <p class="hint" id="chipHint">최대 4개까지 한 번에 비교할 수 있습니다.</p>
       </section>
@@ -381,6 +393,7 @@
           <label class="field"><span>연금개시나이</span><select id="presetStart"></select></label>
           <label class="field"><span>판정</span><select id="presetStatus"></select></label>
         </div>
+        <p class="hint preset-link-note" id="presetLinkNote" hidden></p>
         <p class="hint">
           표시된 금액은 각 사 계산기가 2026-11-21 기준으로 산출한 값입니다. 계산기가 값을 주지 않는 조합은
           <b>가입 불가</b>로 적었고(사유 표시), 아직 조회하지 않은 조합은 표에 넣지 않았습니다(추정값 없음).
@@ -583,6 +596,7 @@
         </div>
 
         <div class="summary-strip" id="moSummary"></div>
+        <p class="hint" id="moLinkNote" hidden></p>
         <p class="hint" id="moWarn" hidden></p>
       </section>
 
@@ -850,6 +864,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="data/sync-status.js"></script>
 <script src="data/presets-data.js"></script>
 <script src="data/lumpsum-data.js"></script>
 <script src="data/monthly-data.js"></script>

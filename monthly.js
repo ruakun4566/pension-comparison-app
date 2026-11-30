@@ -121,6 +121,47 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
+  /* ---------- 탭 ① 상담정보 연동 (고객명 · 생년월일 · 개시나이) ---------- */
+  /* 생년월일이 있어야 보험나이가 정확히 나오므로, 나이만 있는 경우는 이 탭에서 생년월일을 직접 받는다. */
+  function applyCustomer(d) {
+    var c = (d && d.customer) || {};
+    var changed = false;
+    if (c.name !== undefined && !(d.origin === 'init' && !c.name) && String(c.name || '') !== state.name) {
+      state.name = String(c.name || '');
+      changed = true;
+    }
+    if (c.birth) {
+      var iso = String(c.birth);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(iso) && iso !== state.dob) { state.dob = iso; changed = true; }
+    }
+    if (c.retireAge !== '' && c.retireAge != null) {
+      var sa = Math.round(Number(c.retireAge));
+      if (sa >= 30 && sa <= 85 && sa !== state.startAge) { state.startAge = sa; changed = true; }
+    }
+    if (!changed) { renderLinkNote(); return; }
+    saveInput();
+    syncInputs();
+    renderAll();
+  }
+
+  /* 탭 ①에서 나이만 받은 경우 — 보험나이는 생년월일이 있어야 정확히 나온다. */
+  function renderLinkNote() {
+    var el = $('#moLinkNote');
+    if (!el) return;
+    var c = (window.APP_CUSTOMER && window.APP_CUSTOMER.get) ? window.APP_CUSTOMER.get() : {};
+    var age = (c.age === '' || c.age == null) ? null : Math.round(Number(c.age));
+    var birth = c.birth || '';
+    if (age == null && !birth) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    if (birth) {
+      el.innerHTML = '탭 ① 상담정보(' + (age == null ? '' : '<b>' + age + '세</b> · ') + esc(birth) + ')와 연동 중입니다. '
+        + '여기서 생년월일·개시나이를 바꾸면 탭 ①에도 함께 저장됩니다.';
+    } else {
+      el.innerHTML = '탭 ① 상담정보의 나이 <b>' + age + '세</b>는 반영했지만, 이 탭의 보험나이는 생년월일이 있어야 계산됩니다. '
+        + '아래 <b>생년월일</b>을 넣으면 탭 ①에도 함께 저장됩니다.';
+    }
+  }
+
   /* ---------- 계산 ---------- */
   function calc(comp, p) {
     var totalYears = p.startAge - p.currentAge;
@@ -748,8 +789,19 @@
 
   function bindInputs() {
     var recalc = function () { saveInput(); renderAll(); };
-    $('#moName').addEventListener('input', function () { state.name = $('#moName').value; recalc(); });
-    $('#moDob').addEventListener('change', function () { state.dob = $('#moDob').value; recalc(); });
+    $('#moName').addEventListener('input', function () {
+      state.name = $('#moName').value;
+      recalc();
+      if (window.APP_CUSTOMER && window.APP_CUSTOMER.update) window.APP_CUSTOMER.update({ name: state.name }, 'monthly');
+    });
+    $('#moDob').addEventListener('change', function () {
+      state.dob = $('#moDob').value;
+      recalc();
+      if (window.APP_CUSTOMER && window.APP_CUSTOMER.update) {
+        var age = window.APP_CUSTOMER.ageFromBirth ? window.APP_CUSTOMER.ageFromBirth(state.dob) : null;
+        window.APP_CUSTOMER.update({ birth: state.dob, age: age == null ? '' : age }, 'monthly');
+      }
+    });
     $('#moMonthly').addEventListener('input', function (e) {
       var raw = e.target.value.replace(/[^0-9]/g, '');
       var pos = e.target.value.length;
@@ -767,6 +819,7 @@
       state.startAge = Math.max(1, Math.round(parseNum($('#moStart').value)));
       $('#moStart').value = String(state.startAge);
       recalc();
+      if (window.APP_CUSTOMER && window.APP_CUSTOMER.update) window.APP_CUSTOMER.update({ retireAge: state.startAge }, 'monthly');
     });
     $('#moGender').addEventListener('click', function (e) {
       var b = e.target.closest('[data-gender]');
@@ -808,6 +861,7 @@
       state.startAge = Number(b.dataset.start);
       $('#moStart').value = String(state.startAge);
       recalc();
+      if (window.APP_CUSTOMER && window.APP_CUSTOMER.update) window.APP_CUSTOMER.update({ retireAge: state.startAge }, 'monthly');
     });
   }
 
@@ -840,6 +894,7 @@
   function renderAll() {
     var c = compute();
     last = c;
+    renderLinkNote();
     renderSummary(c);
     renderTop(c);
     renderBars(c);
@@ -854,9 +909,18 @@
     bindInputs();
     bindActions();
     bindEditor();
+    if (window.APP_CUSTOMER && window.APP_CUSTOMER.get) {
+      applyCustomer({ origin: 'init', customer: window.APP_CUSTOMER.get() });
+    }
     renderNotes();
     renderEditor();
     renderAll();
+    if (window.APP_CUSTOMER && window.APP_CUSTOMER.on) {
+      window.APP_CUSTOMER.on(function (d) {
+        if (!d || d.origin === 'monthly') return;
+        applyCustomer(d);
+      });
+    }
     window.__monthlyTab = {
       refresh: function () { syncInputs(); renderAll(); },
       state: function () { return clone(state); },
