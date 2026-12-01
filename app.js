@@ -405,6 +405,8 @@
 
     if (!plans.length) {
       svg.appendChild(svgText(W / 2, H / 2, '비교할 플랜을 선택해 주세요', { 'text-anchor': 'middle', 'font-size': '14' }));
+      var lg = $('#legend');
+      if (lg) lg.innerHTML = '';
       return;
     }
 

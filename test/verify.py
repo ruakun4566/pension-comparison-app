@@ -1119,6 +1119,8 @@ def main():
             check("모두 해제 → 안내 문구로", "담아 주세요" in txt(qp, "#cmpTable"), txt(qp, "#cmpTable")[:120])
             check("모두 해제 → ✓ 버튼 없음", qp.locator("#quickAdd .qa-btn.is-on").count() == 0,
                   qp.locator("#quickAdd .qa-btn.is-on").count())
+            check("모두 해제 → 차트 범례도 비움", qp.locator("#legend .legend-item").count() == 0,
+                  qp.locator("#legend .legend-item").count())
             qp.screenshot(path=os.path.join(SHOT, "29-탭1-모두해제.png"), full_page=True)
             qc.close()
 
