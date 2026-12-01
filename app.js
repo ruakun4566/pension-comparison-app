@@ -190,10 +190,89 @@
     $('#chipHint').textContent = '선택된 플랜 ' + n + '개 · 최대 4개까지 한 번에 비교할 수 있습니다.';
   }
 
+  /* ---------- 다른 탭 상품 바로 담기 (탭 1 버튼) ---------- */
+  /*
+   * 탭 2·3·4·5·6 모듈이 자기 상품 묶음을 window.PENSION_COMPARE_SOURCES.register() 로 넘긴다.
+   * 버튼은 그 탭에서 지금 보고 있는 조건(납입기간·개시 시점·입력 금액 등) 그대로를 담는다.
+   *   src = { tabKey, label, options: function () -> [{ label, note, title, key(), payload() }] }
+   *   key()     : 이 조건이 비교표에 들어갈 때의 sourceKey (이미 담긴 상품 표시용)
+   *   payload() : { plan: addPlan 인자 } 또는 { error: '담을 수 없는 이유' }
+   */
+  var QUICK_SOURCES = [];
+  window.PENSION_COMPARE_SOURCES = {
+    register: function (src) {
+      if (!src || !src.tabKey || typeof src.options !== 'function') return;
+      QUICK_SOURCES = QUICK_SOURCES.filter(function (x) { return x.tabKey !== src.tabKey; });
+      QUICK_SOURCES.push(src);
+      renderQuickAdd();
+    },
+    changed: function () { renderQuickAdd(); }
+  };
+
+  function quickState() {
+    var map = {};
+    state.plans.forEach(function (p) { if (p.sourceKey) map[p.sourceKey] = !!p.included; });
+    return map;
+  }
+
+  function renderQuickAdd() {
+    var host = $('#quickAdd');
+    if (!host) return;
+    var used = quickState();
+    var rows = [];
+    QUICK_SOURCES.forEach(function (src) {
+      var opts;
+      try { opts = src.options() || []; } catch (e) { opts = []; }
+      if (!opts.length) return;
+      var btns = opts.map(function (o) {
+        var key = '';
+        try { key = o.key ? o.key() : ''; } catch (e) { key = ''; }
+        var added = !!(key && Object.prototype.hasOwnProperty.call(used, key));
+        var on = added && used[key];
+        var cls = 'qa-btn' + (on ? ' is-on' : (added ? ' is-added' : '')) + (o.off ? ' is-off' : '');
+        var title = (o.title || o.label) + (o.note ? ' · ' + o.note : '') + (o.off && o.offReason ? ' · ' + o.offReason : '');
+        return '<button type="button" class="' + cls + '" data-src="' + esc(src.tabKey) + '" data-key="' + esc(key) + '"' +
+          ' title="' + esc(title) + '">' +
+          '<i class="qa-ico" aria-hidden="true">' + (on ? '✓' : '+') + '</i>' + esc(o.label) +
+          (o.note ? '<small>' + esc(o.note) + '</small>' : '') + '</button>';
+      }).join('');
+      rows.push('<div class="qa-row"><span class="qa-src">' + esc(src.label) + '</span>' +
+        '<div class="qa-btns">' + btns + '</div></div>');
+    });
+    if (!rows.length) { host.hidden = true; host.innerHTML = ''; return; }
+    host.hidden = false;
+    host.innerHTML = '<div class="qa-head"><b>다른 탭 상품 바로 담기</b>' +
+      '<span class="hint">누르면 아래 「한눈에 비교」 표에 그 상품이 담깁니다 · 최대 4개</span></div>' +
+      rows.join('');
+  }
+
+  function quickAddClick(btn) {
+    var src = QUICK_SOURCES.filter(function (x) { return x.tabKey === btn.dataset.src; })[0];
+    if (!src) return;
+    var key = btn.dataset.key;
+    var opts = [];
+    try { opts = src.options() || []; } catch (e) { opts = []; }
+    var opt = opts.filter(function (o) { return (o.key ? o.key() : '') === key; })[0];
+    if (!opt) { toast('상품 조건이 바뀌었습니다 · 버튼을 다시 눌러 주세요'); renderQuickAdd(); return; }
+    var res = null;
+    try { res = opt.payload(); } catch (e) { res = { error: '상품을 계산하지 못했습니다' }; }
+    if (!res || !res.plan) { toast((res && res.error) || '지금 조건에서는 담을 수 없습니다'); return; }
+    var out = addPlan(res.plan);
+    if (!out.ok) { toast('상품을 담지 못했습니다 · 잠시 뒤 다시 시도해 주세요'); return; }
+    if (out.mode === 'updated') toast(out.name + ' 조건을 비교표에서 갱신했습니다');
+    else if (out.included) toast(out.name + ' 을(를) 비교표에 담았습니다 (' + out.count + '/' + MAX_COMPARE + ')');
+    else toast('비교표가 ' + MAX_COMPARE + '개로 가득 찼습니다 · 위 플랜 하나를 해제한 뒤 다시 눌러 주세요');
+    renderQuickAdd();
+  }
+
   /* ---------- table ---------- */
   function rateCell(plan, h, isBest) {
     var rate = num(plan.rates[h.k]);
     var val = valueAt(plan, h.k);
+    /* 그 시점 실측값이 없는 상품(3사 계산기·요율표)은 0원이 아니라 '—'로 비워 둔다 */
+    if (!rate) {
+      return '<td class="' + (isBest ? 'best' : '') + '"><div class="rate-line"><span class="rate">—</span></div></td>';
+    }
     return '<td class="' + (isBest ? 'best' : '') + '">' +
       '<div class="rate-line">' +
       '<span class="rate' + (rate < 100 ? ' low' : '') + '">' + (rate ? rate.toFixed(rate % 1 ? 1 : 0) + '%' : '—') + '</span>' +
@@ -428,6 +507,7 @@
 
   function renderAll() {
     renderChips();
+    renderQuickAdd();
     renderTable();
     renderChart();
     renderPrintMeta();
@@ -496,7 +576,7 @@
       btn.classList.toggle('is-on', on);
       btn.setAttribute('aria-selected', on ? 'true' : 'false');
     });
-    if (key === 'compare') { renderTable(); renderChart(); renderPrintMeta(); }
+    if (key === 'compare') { renderChips(); renderQuickAdd(); renderTable(); renderChart(); renderPrintMeta(); }
     if (key === 'intl' && window.__intlTab) window.__intlTab.refresh();
     if (key === 'ita' && window.__itaTab) window.__itaTab.refresh();
     if (key === 'preset' && window.__presetTab) window.__presetTab.refresh();
@@ -910,6 +990,7 @@
     syncInputs();
     if (fxTouched) { renderTable(); renderChart(); }
     renderPrintMeta();
+    renderQuickAdd(); /* 고객 나이·은퇴 나이가 바뀌면 다른 탭 버튼의 설계도 따라 바뀐다 */
     emitCustomer(origin);
   }
 
@@ -986,6 +1067,11 @@
     $('#btnDeletePlan').addEventListener('click', deletePlan);
     $('#btnCancelPlan').addEventListener('click', closePlan);
     $('#btnClosePlan').addEventListener('click', closePlan);
+    var qa = $('#quickAdd');
+    if (qa) qa.addEventListener('click', function (e) {
+      var btn = e.target.closest ? e.target.closest('.qa-btn') : null;
+      if (btn) quickAddClick(btn);
+    });
     $('#btnPaste').addEventListener('click', function () { $('#pasteError').hidden = true; pasteDialog.showModal(); });
     $('#btnClosePaste').addEventListener('click', function () { pasteDialog.close(); });
     $('#btnCancelPaste').addEventListener('click', function () { pasteDialog.close(); });

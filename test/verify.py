@@ -766,6 +766,8 @@ def main():
             mp.wait_for_timeout(500)
             check("모바일 탭1 가로 스크롤 없음", mp.evaluate("document.documentElement.scrollWidth") <= 400,
                   mp.evaluate("document.documentElement.scrollWidth"))
+            check("모바일 탭1 바로담기 버튼 표시", mp.locator("#quickAdd").is_visible() and
+                  mp.locator("#quickAdd .qa-btn").count() >= 15, mp.locator("#quickAdd .qa-btn").count())
             mp.screenshot(path=os.path.join(SHOT, "11-mobile-tab1.png"), full_page=True)
             mp.click('#tabbar .tab[data-tab="intl"]')
             mp.wait_for_timeout(500)
@@ -963,6 +965,137 @@ def main():
                   lp.evaluate("window.__monthlyTab.state()"))
             check("인쇄 머리말 상담정보", "김테스트" in txt(lp, "#printMeta"), txt(lp, "#printMeta"))
             lc.close()
+
+            # ============ 12b. 탭 ① [다른 탭 상품 바로 담기] ============
+            # 저장된 값이 없는 새 브라우저에서 기본 4개 상품 기준으로 확인한다.
+            qc = browser.new_context(viewport={"width": 1440, "height": 1100}, locale="ko-KR")
+            qp = qc.new_page()
+            qp.on("console", lambda m: errors.append("console:" + m.type + ": " + m.text) if m.type == "error" else None)
+            qp.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+            qp.on("dialog", lambda d: d.accept())
+            qp.goto(BASE, wait_until="networkidle")
+            qp.wait_for_timeout(800)
+
+            check("탭1 바로담기 영역 표시", qp.locator("#quickAdd").is_visible())
+            check("바로담기 5개 탭 묶음", qp.locator("#quickAdd .qa-row").count() == 5,
+                  qp.locator("#quickAdd .qa-row").count())
+            rows_src = [s.strip() for s in qp.locator("#quickAdd .qa-row .qa-src").all_inner_texts()]
+            check("바로담기 탭 이름 순서",
+                  rows_src == ["탭 ② 해외 유배당", "탭 ③ 글로벌 자산", "탭 ④ 국내 3사", "탭 ⑤ 일시납", "탭 ⑥ 매월 적립형"], rows_src)
+            check("탭② 바로담기 4사", qp.locator('#quickAdd .qa-btn[data-src="intl"]').count() == 4)
+            check("탭③ 바로담기 1개(ITA)", qp.locator('#quickAdd .qa-btn[data-src="ita"]').count() == 1)
+            check("탭④ 바로담기 3사", qp.locator('#quickAdd .qa-btn[data-src="preset"]').count() == 3)
+            check("탭⑤ 바로담기 대면 카드 4개", qp.locator('#quickAdd .qa-btn[data-src="lumpsum"]').count() == 4)
+            check("탭⑥ 바로담기 9종", qp.locator('#quickAdd .qa-btn[data-src="monthly"]').count() == 9)
+            qa_txt = qp.locator("#quickAdd").inner_text()
+            check("바로담기 3사 라벨에 설계 조건", "만40·30만·10년납·65세" in qa_txt, qa_txt[:200])
+            qp.screenshot(path=os.path.join(SHOT, "27-탭1-바로담기.png"), full_page=True)
+
+            # 4개가 선택된 상태에서 누르면 가득 참 안내 + 상품은 칩으로 담아 둠
+            qp.locator('#quickAdd .qa-btn[data-src="intl"]').first.click()
+            qp.wait_for_timeout(450)
+            check("4개 가득 상태 안내", "가득 찼습니다" in txt(qp, "#toast"), txt(qp, "#toast"))
+            check("가득 차도 칩에는 추가(5개)", qp.locator("#planChips .chip").count() == 5,
+                  qp.locator("#planChips .chip").count())
+            check("배지는 그대로 4", txt(qp, "#tabCountBadge") == "4")
+
+            # 자리를 비우고 탭 ②·④·⑤·⑥ 버튼으로 각각 담기
+            for _ in range(4):
+                qp.locator("#planChips .chip input:checked").first.click()
+                qp.wait_for_timeout(140)
+            check("선택 0개로 비움", qp.locator("#planChips .chip input:checked").count() == 0)
+            qp.locator('#quickAdd .qa-btn[data-src="intl"]').first.click()
+            qp.wait_for_timeout(400)
+            qp.locator('#quickAdd .qa-btn[data-src="preset"]').first.click()
+            qp.wait_for_timeout(400)
+            qp.locator('#quickAdd .qa-btn[data-src="lumpsum"]').first.click()
+            qp.wait_for_timeout(400)
+            qp.locator('#quickAdd .qa-btn[data-src="monthly"]').first.click()
+            qp.wait_for_timeout(450)
+            check("바로담기 4개 담김", txt(qp, "#tabCountBadge") == "4", txt(qp, "#tabCountBadge"))
+            check("담은 버튼 is-on 표시",
+                  "is-on" in (qp.locator('#quickAdd .qa-btn[data-src="intl"]').first.get_attribute("class") or "") and
+                  "is-on" in (qp.locator('#quickAdd .qa-btn[data-src="preset"]').first.get_attribute("class") or ""))
+            heads_qa = [h.replace("\n", " ") for h in qp.locator("#cmpTable thead .plan-head").all_inner_texts()]
+            check("비교표 머리글에 4탭 상품",
+                  any("Generali" in h for h in heads_qa) and any("IBK연금보험" in h for h in heads_qa)
+                  and any("동양생명" in h for h in heads_qa) and any("KDB 더!행복드림변액" in h for h in heads_qa), heads_qa)
+
+            plans_qa = qp.evaluate("window.__pensionApp.getState().plans")
+            by_src = {p["sourceKey"]: p for p in plans_qa}
+            ibk_src = [k for k in by_src if k.startswith("preset:ibk:")]
+            check("국내 3사 IBK 설계 담김", len(ibk_src) == 1, list(by_src))
+            if ibk_src:
+                ibk_plan = by_src[ibk_src[0]]
+                ibk_row = [r for r in PROWS if r["company"] == "ibk" and r["status"] == "ok"
+                           and r["joinMan"] == 40 and r["start"] == 65 and r["term"] == 10 and r["premium"] == 300000][0]
+                check("IBK 플랜 총납입 = 30만×120", ibk_plan["monthly"] * 12 * ibk_plan["payYears"] == 36000000, ibk_plan)
+                check("IBK 플랜 월 수령액 = 계산기 실측",
+                      round(ibk_plan["payoutMonthly"]) == ibk_row["monthlyStd"],
+                      (ibk_plan["payoutMonthly"], ibk_row["monthlyStd"]))
+                check("IBK 개시시점 환급률 = 적립액/납입",
+                      abs(ibk_plan["rates"]["start"] - ibk_row["refundAtStart"] / 36000000 * 100) < 0.001,
+                      ibk_plan["rates"])
+
+            ls_src = [k for k in by_src if k.startswith("lumpsum:")]
+            check("일시납 대표 담김", len(ls_src) == 1, list(by_src))
+            if ls_src:
+                ls_plan = by_src[ls_src[0]]
+                check("일시납 총납입 = 원금 1억", round(ls_plan["monthly"] * 12 * ls_plan["payYears"]) == 100000000, ls_plan["monthly"])
+                ls_prod = [p for p in LS_PRODUCTS if p["id"] == "ls45"][0]
+                check("일시납 5년 적립률 = 공시값", abs(ls_plan["rates"]["y5"] - ls_prod["rate5"]) < 0.001, ls_plan["rates"])
+                check("일시납 개시 51세 · 종신", ls_plan["startAge"] == 51 and "종신" in ls_plan["payoutType"],
+                      (ls_plan["startAge"], ls_plan["payoutType"]))
+
+            mo_res = {r["id"]: r for r in qp.evaluate("window.__monthlyTab.results()")}
+            mo_src = [k for k in by_src if k.startswith("monthly:")]
+            check("매월 적립형 담김", len(mo_src) == 1, list(by_src))
+            if mo_src:
+                mo_plan = by_src[mo_src[0]]
+                mo_id = mo_src[0].split(":", 1)[1]
+                check("매월 적립형 월 수령액 = 탭6 계산",
+                      round(mo_plan["payoutMonthly"]) == round(mo_res[mo_id]["monthlyPay"]), mo_plan["payoutMonthly"])
+                check("매월 적립형 개시 환급률 = 적립률",
+                      abs(mo_plan["rates"]["start"] - mo_res[mo_id]["accumRate"]) < 0.01, mo_plan["rates"])
+
+            # 실측값이 없는 시점은 0원이 아니라 '—'로 표시
+            row5 = qp.locator("#cmpTable tbody tr").nth(5).inner_text()
+            check("미조회 시점은 —로 표시(0원 아님)", "0원" not in row5 and "—" in row5, row5[:160])
+            qp.screenshot(path=os.path.join(SHOT, "28-탭1-4탭상품-비교표.png"), full_page=True)
+
+            # 같은 버튼 다시 → 갱신(중복 없음)
+            before_n = len(qp.evaluate("window.__pensionApp.getState().plans"))
+            qp.locator('#quickAdd .qa-btn[data-src="intl"]').first.click()
+            qp.wait_for_timeout(450)
+            after_n = len(qp.evaluate("window.__pensionApp.getState().plans"))
+            check("같은 조건 재클릭은 갱신(중복 없음)", before_n == after_n and "갱신" in txt(qp, "#toast"),
+                  (before_n, after_n, txt(qp, "#toast")))
+
+            # 탭 ② 납입기간을 5년납으로 → 버튼 라벨·담긴 조건이 따라온다
+            qp.click('#tabbar .tab[data-tab="intl"]')
+            qp.wait_for_timeout(350)
+            qp.click('#intlTerm [data-term="5"]')
+            qp.wait_for_timeout(400)
+            qp.click('#tabbar .tab[data-tab="compare"]')
+            qp.wait_for_timeout(400)
+            intl_btns = [b.replace("\n", " ") for b in qp.locator('#quickAdd .qa-btn[data-src="intl"]').all_inner_texts()]
+            check("5년납이면 탭② 버튼 3사(AXA 제외)", len(intl_btns) == 3, intl_btns)
+            check("5년납 라벨 반영", all("5년납" in b for b in intl_btns), intl_btns)
+            qp.locator('#quickAdd .qa-btn[data-src="intl"]').first.click()
+            qp.wait_for_timeout(450)
+            plans_qa2 = qp.evaluate("window.__pensionApp.getState().plans")
+            gen = [p for p in plans_qa2 if p["sourceKey"].startswith("intl:generali")]
+            check("탭② 5년납 담기 = 5년납 1개만(2년납 별도 유지)",
+                  len(gen) == 2 and any(p["payYears"] == 5 for p in gen) and any(p["payYears"] == 2 for p in gen),
+                  [p["sourceKey"] for p in plans_qa2])
+
+            # 상담정보 나이를 바꾸면 탭 ④ 버튼의 설계가 따라온다
+            qp.fill("#custAge", "47")
+            qp.dispatch_event("#custAge", "input")
+            qp.wait_for_timeout(500)
+            preset_btns = [b.replace("\n", " ") for b in qp.locator('#quickAdd .qa-btn[data-src="preset"]').all_inner_texts()]
+            check("나이 47 → 탭④ 버튼이 만50 실측으로 변경", all("만50" in b for b in preset_btns), preset_btns)
+            qc.close()
 
             page.click('#tabbar .tab[data-tab="compare"]')
             page.wait_for_timeout(400)

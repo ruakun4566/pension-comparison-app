@@ -39,6 +39,13 @@ with sync_playwright() as p:
     chk("live 카카오 배지", pg.locator("#kakaoFloat").is_visible())
     chk("live 카카오 배지 링크", pg.locator("#kakaoFloat").get_attribute("href") == "https://pf.kakao.com/_QZdWX")
     pg.screenshot(path=os.path.join(DOCS, "live-tab1.png"), full_page=True)
+    # 탭 ① 다른 탭 상품 바로 담기 (2026-12-01 추가)
+    chk("live 탭① 바로담기 5탭 묶음", pg.locator("#quickAdd").is_visible() and pg.locator("#quickAdd .qa-row").count() == 5,
+        pg.locator("#quickAdd .qa-row").count())
+    chk("live 탭① 바로담기 버튼 21개", pg.locator("#quickAdd .qa-btn").count() == 21, pg.locator("#quickAdd .qa-btn").count())
+    pg.locator('#quickAdd .qa-btn[data-src="lumpsum"]').first.click()
+    pg.wait_for_timeout(450)
+    chk("live 바로담기 클릭 시 칩 추가", pg.locator("#planChips .chip").count() == 5, pg.locator("#planChips .chip").count())
     pg.click('#tabbar .tab[data-tab="preset"]')
     pg.wait_for_timeout(700)
     chk(f"live 탭4 실측 행 {EXPECT_OK}", pg.locator("#presetTableWrap tbody tr").count() == EXPECT_OK, pg.locator("#presetTableWrap tbody tr").count())

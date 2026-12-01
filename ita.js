@@ -317,6 +317,7 @@
     renderChart(results);
     renderTable(results);
     save();
+    if (window.PENSION_COMPARE_SOURCES) window.PENSION_COMPARE_SOURCES.changed('ita');
   }
 
   function setUsd(usd) {
@@ -326,12 +327,11 @@
   }
 
   /* ---------- 비교표에 담기 ---------- */
-  function addToCompare() {
+  /* 지금 상품·납입기간·목표 수익률 그대로 탭 ① 비교표에 넣을 상품을 만든다. */
+  function comparePayload() {
     var p = product();
     if (state.monthlyUSD < p.minAmount) {
-      showError('최소 월 납입금 $' + p.minAmount + ' 이상에서 담을 수 있습니다.');
-      if (window.__pensionApp) window.__pensionApp.toast('최소 월 납입금 $' + p.minAmount + ' 이상에서 담을 수 있습니다');
-      return;
+      return { error: '최소 월 납입금 $' + p.minAmount + ' 이상에서 담을 수 있습니다' };
     }
     var term = state.term;
     function rateAt(year) {
@@ -374,6 +374,19 @@
       color: p.color
     };
 
+    return payload;
+  }
+
+  /* [비교표에 담기] 버튼 — 최소금액 안내까지 같이 */
+  function addToCompare() {
+    var p = product();
+    var payload = comparePayload();
+    if (!payload || payload.error) {
+      showError(payload && payload.error ? payload.error + '.' : '지금 조건에서는 담을 수 없습니다.');
+      if (window.__pensionApp) window.__pensionApp.toast((payload && payload.error) || '지금 조건에서는 담을 수 없습니다');
+      return;
+    }
+    var term = state.term;
     var out = window.__pensionApp.addPlan(payload);
     var toast = window.__pensionApp.toast;
     if (out.mode === 'updated') {
@@ -472,6 +485,25 @@
     renderQuick();
     renderAdvantages();
     render();
+    if (window.PENSION_COMPARE_SOURCES) {
+      window.PENSION_COMPARE_SOURCES.register({ tabKey: 'ita', label: '탭 ③ 글로벌 자산', options: quickOptions });
+    }
+  }
+
+  /* 탭 ① 상단 [다른 탭 상품 바로 담기] — 지금 상품·납입기간 그대로 */
+  function quickOptions() {
+    var p = product();
+    var term = state.term;
+    return [{
+      label: p.name,
+      note: term + '년납',
+      title: p.name + ' · ' + term + '년납 · 목표 ' + state.targetRate + '% 기준',
+      key: function () { return 'ita:' + p.id + ':' + term; },
+      payload: function () {
+        var built = comparePayload();
+        return built && built.error ? built : { plan: built };
+      }
+    }];
   }
 
   window.__itaTab = {

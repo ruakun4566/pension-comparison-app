@@ -751,28 +751,64 @@
   }
 
   /* 탭 ① 비교표에 담기 */
-  function addToCompare(id) {
+  /* 지금 입력(월 납입·납입년수·개시나이·보험나이) 그대로 비교표에 넣을 상품을 만든다. */
+  function comparePayload(id) {
     var c = compute();
     var r = c.results.filter(function (x) { return x.comp.id === id; })[0];
-    if (!r || !r.valid) { toast('가입조건을 충족하지 않아 담을 수 없습니다'); return; }
+    if (!r || !r.valid) {
+      return { error: (r ? r.comp.name : '상품') + ' 가입조건을 충족하지 않아 담을 수 없습니다'
+        + (r && r.reason ? ' (' + r.reason + ')' : '') };
+    }
+    var payYears = state.payYears;
+    return {
+      plan: {
+        sourceKey: 'monthly:' + id,
+        name: r.comp.name + ' ' + r.comp.productName + ' · ' + payYears + '년납',
+        type: r.comp.productType === '변액' ? '국내 변액연금(적립형)' : '국내 비변액연금(적립형)',
+        currency: 'KRW',
+        monthly: state.monthly,
+        payYears: payYears,
+        startAge: state.startAge,
+        payoutType: '종신',
+        payoutMonthly: r.monthlyPay,
+        /* 개시시점 적립금(연금기준액)을 환급률로 환산해 넣는다 — 5·10·15·20년 중도해지 값은 요율표에 없다(0 = '—') */
+        rates: { y5: 0, y10: 0, y15: 0, y20: 0, start: r.accumRate },
+        tags: [r.comp.productType, payYears + '년납', '적립률 ' + pct(r.accumRate, 1)],
+        caution: '요율표 기준 상담용 추정치 · 연금기준액 ' + comma(r.pensionBase) + '원(원금대비 '
+          + pct(r.accumRate, 1) + ') · 5·10·15·20년 중도해지 환급률은 요율표에 없어 비워 둡니다'
+          + ' · 실제 가입금액은 보험사 설계 프로그램으로 확인',
+        color: r.comp.productType === '변액' ? '#2f5b96' : '#2e7d6f'
+      }
+    };
+  }
+
+  function addToCompare(id) {
     if (!window.__pensionApp || !window.__pensionApp.addPlan) return;
-    var out = window.__pensionApp.addPlan({
-      sourceKey: 'monthly:' + id,
-      name: r.comp.name + ' ' + r.comp.productName + ' · ' + state.payYears + '년납',
-      type: r.comp.productType === '변액' ? '국내 변액연금(적립형)' : '국내 비변액연금(적립형)',
-      currency: 'KRW',
-      monthly: state.monthly,
-      payYears: state.payYears,
-      startAge: state.startAge,
-      payoutType: '종신',
-      payoutMonthly: r.monthlyPay,
-      tags: [r.comp.productType, state.payYears + '년납', '적립률 ' + pct(r.accumRate, 1)],
-      caution: '요율표 기준 상담용 추정치 · 실제 가입금액은 보험사 설계 프로그램으로 확인',
-      color: r.comp.productType === '변액' ? '#2f5b96' : '#2e7d6f'
-    });
+    var built = comparePayload(id);
+    if (!built || built.error) { toast(built && built.error ? built.error : '지금 조건에서는 담을 수 없습니다'); return; }
+    var r = compute().results.filter(function (x) { return x.comp.id === id; })[0];
+    if (!r) return;
+    var out = window.__pensionApp.addPlan(built.plan);
     if (out && out.mode === 'updated') toast(r.comp.name + ' 조건을 비교표에서 갱신했습니다');
     else if (out && out.included) toast(r.comp.name + '을(를) 탭 ① 비교표에 담았습니다 (' + out.count + '/4)');
     else toast('비교표가 4개로 가득 찼습니다 · 탭 ①에서 자리를 비우면 담깁니다');
+  }
+
+  /* 탭 ① 상단 [다른 탭 상품 바로 담기] — 지금 입력 조건에서 가입 가능한 9종 */
+  function quickOptions() {
+    var c = compute();
+    return c.results.map(function (r) {
+      return {
+        label: r.comp.name,
+        note: state.payYears + '년납',
+        off: !r.valid,
+        offReason: r.reason,
+        title: r.comp.name + ' ' + r.comp.productName + ' · ' + state.payYears + '년납 · '
+          + state.startAge + '세 개시' + (r.valid ? '' : ' · ' + r.reason),
+        key: function () { return 'monthly:' + r.comp.id; },
+        payload: function () { return comparePayload(r.comp.id); }
+      };
+    });
   }
 
   /* ---------- 입력 바인딩 ---------- */
@@ -901,6 +937,7 @@
     renderTable(c);
     renderAdv(c);
     renderSheet(c);
+    if (window.PENSION_COMPARE_SOURCES) window.PENSION_COMPARE_SOURCES.changed('monthly');
   }
 
   function init() {
@@ -944,6 +981,9 @@
       addToCompare: addToCompare,
       age: insuranceAge
     };
+    if (window.PENSION_COMPARE_SOURCES) {
+      window.PENSION_COMPARE_SOURCES.register({ tabKey: 'monthly', label: '탭 ⑥ 매월 적립형', options: quickOptions });
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

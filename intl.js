@@ -808,6 +808,25 @@
     grid.innerHTML = html;
 
     save();
+    if (window.PENSION_COMPARE_SOURCES) window.PENSION_COMPARE_SOURCES.changed('intl');
+  }
+
+  /* 탭 ① 상단 [다른 탭 상품 바로 담기] 버튼 — 지금 납입기간에 보이는 4사 그대로 */
+  function quickOptions() {
+    var term = state.term;
+    return visibleCompanies(term).map(function (comp) {
+      var plan = scenarioForConversion(comp, state.withdrawal);
+      return {
+        label: comp.name,
+        note: term + '년납',
+        title: comp.name + ' ' + comp.product + ' · ' + term + '년납 · 현재 조건',
+        key: function () { return 'intl:' + comp.id + ':' + term + ':' + plan; },
+        payload: function () {
+          var built = comparePayload(comp);
+          return built && built.error ? built : { plan: built };
+        }
+      };
+    });
   }
 
   /* ---------- 비교표에 담기 ---------- */
@@ -817,12 +836,14 @@
     return plan;
   }
 
-  function addToCompare(comp) {
-    var calc = lastCalc[comp.id];
-    if (!calc) return;
+  /* 지금 조건(납입기간·인출 시나리오·보험료/역산 예산·선납·환율)으로 탭 ① 비교표에 넣을 상품을 만든다. */
+  function comparePayload(comp) {
     var term = state.term;
-    var p = calc.p;
-    var res = calc.res;
+    var p = state.mode === 'reverse'
+      ? findPremiumForTargetActual(comp, state.budget, term, state.prepay)
+      : state.premium;
+    var res = comp.getCalc(term, p, state.prepay);
+    if (!res) return { error: comp.name + '은(는) ' + term + '년납 상품이 없습니다' };
     var rate = exRate();
     var nominal = p * term;
     var totalActual = res.totalActual;
@@ -886,6 +907,17 @@
       color: meta.color || '#C9A24D'
     };
 
+    return payload;
+  }
+
+  /* 카드의 [+ 비교표에 담기] — 지금 조건 그대로 담고 결과를 토스트로 알린다. */
+  function addToCompare(comp) {
+    var term = state.term;
+    var payload = comparePayload(comp);
+    if (!payload || payload.error) {
+      if (window.__pensionApp) window.__pensionApp.toast((payload && payload.error) || '지금 조건에서는 담을 수 없습니다');
+      return;
+    }
     var out = window.__pensionApp.addPlan(payload);
     var toast = window.__pensionApp.toast;
     if (out.mode === 'updated') {
@@ -1081,6 +1113,9 @@
       applyCustomer({ origin: 'init', customer: window.APP_CUSTOMER.get() });
     }
     render();
+    if (window.PENSION_COMPARE_SOURCES) {
+      window.PENSION_COMPARE_SOURCES.register({ tabKey: 'intl', label: '탭 ② 해외 유배당', options: quickOptions });
+    }
   }
 
   window.__intlTab = {

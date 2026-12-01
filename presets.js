@@ -242,6 +242,91 @@
     renderSummary(list);
     renderTable(list);
     renderRules();
+    if (window.PENSION_COMPARE_SOURCES) window.PENSION_COMPARE_SOURCES.changed('preset');
+  }
+
+  /* ---------- 탭 ① 비교표에 담기 ---------- */
+  /*
+   * 탭 ① 상단 버튼은 지금 필터와 상담정보(나이·목표 은퇴)에 가장 가까운 '가입 가능' 실측 설계를 쓴다.
+   * 필터가 '전체'면 30만원·10년납·고객 나이(없으면 만 40세)·목표 은퇴(없으면 65세)를 목표로 고른다.
+   * 실측값이 없는 항목(중도해지 환급률 등)은 0으로 두어 비교표에 '—'로 나가게 하고 추정값을 만들지 않는다.
+   */
+  function designTarget() {
+    var cust = {};
+    try { cust = (window.__pensionApp && window.__pensionApp.getState().customer) || {}; } catch (e) { cust = {}; }
+    var age = (cust.age === '' || cust.age == null) ? null : Math.round(Number(cust.age));
+    var retire = (cust.retireAge === '' || cust.retireAge == null) ? null : Math.round(Number(cust.retireAge));
+    return {
+      joinMan: state.join !== 'all' ? Number(state.join) : (age != null && isFinite(age) && age >= 0 && age <= 120 ? age : 40),
+      start: state.start !== 'all' ? Number(state.start) : (retire != null && isFinite(retire) && retire > 0 ? retire : 65),
+      premium: state.premium !== 'all' ? Number(state.premium) : 300000,
+      term: state.term !== 'all' ? Number(state.term) : 10
+    };
+  }
+
+  function pickDesign(company) {
+    var t = designTarget();
+    var cands = rows.filter(function (r) { return r.company === company && r.status === 'ok'; });
+    if (!cands.length) return null;
+    var best = null, bd = Infinity;
+    cands.forEach(function (r) {
+      var d = Math.abs(r.joinMan - t.joinMan) * 100
+        + Math.abs(r.start - t.start) * 4
+        + Math.abs(r.term - t.term) * 3
+        + Math.abs(r.premium - t.premium) / 25000;
+      if (d < bd) { bd = d; best = r; }
+    });
+    return best;
+  }
+
+  function rowPayload(r) {
+    var paid = n(r.paid) || (r.premium * 12 * r.term);
+    var refund = n(r.refundAtStart);
+    var startRate = (refund && paid) ? (refund / paid) * 100 : 0;
+    var monthly = n(r.monthlyStd) || (n(r.annualStd) ? Math.round(n(r.annualStd) / 12) : 0);
+    var premiumMan = Math.round(r.premium / 10000);
+    var note = '개시시점 적립액 ' + (refund ? wonShort(refund) + '(최저보증이율 가정)' : '미산출')
+      + ' · 중도해지 환급률(5·10·15·20년)은 각 사 계산기에서 조회하지 않았습니다';
+    return {
+      sourceKey: 'preset:' + r.company + ':' + r.joinMan + ':' + r.premium + ':' + r.term + ':' + r.start,
+      name: companyName(r.company) + ' · ' + premiumMan + '만·' + r.term + '년납·' + r.start + '세 개시',
+      type: '국내 연금보험(3사 계산기 실측)',
+      currency: 'KRW',
+      monthly: r.premium,
+      payYears: r.term,
+      startAge: r.start,
+      payoutType: '종신(계산기 기본)',
+      payoutMonthly: monthly,
+      rates: { y5: 0, y10: 0, y15: 0, y20: 0, start: startRate },
+      tags: ['3사 계산기 실측', r.term + '년납', r.start + '세 개시'],
+      caution: r.product + ' · 가입 만' + r.joinMan + '세(보험 ' + r.joinIns + '세) · 총 납입 ' + wonShort(paid) + ' · ' + note,
+      recommend: companyName(r.company) + ' ' + DATA.meta.queriedAt + ' 계산기 실측(' + r.gender + '자 기준)',
+      color: null
+    };
+  }
+
+  function companyPayload(company) {
+    var r = pickDesign(company);
+    if (!r) return { error: companyName(company) + ' 가입 가능한 실측 설계가 아직 없습니다' };
+    return { plan: rowPayload(r) };
+  }
+
+  function quickOptions() {
+    return uniq(rows.map(function (r) { return r.company; })).filter(function (k) { return !!DATA.companies[k]; }).map(function (k) {
+      var r = pickDesign(k);
+      var design = r ? ('만' + r.joinMan + '·' + Math.round(r.premium / 10000) + '만·' + r.term + '년납·' + r.start + '세') : '실측 없음';
+      return {
+        label: companyName(k).replace('생명', '').replace('연금보험', '').replace('라이프', ''),
+        note: design,
+        title: r ? companyName(k) + ' ' + r.product + ' · ' + design + ' · 가입 만' + r.joinMan + '세'
+          : companyName(k) + ' · 실측 설계 없음',
+        key: function () {
+          var rr = pickDesign(k);
+          return rr ? 'preset:' + rr.company + ':' + rr.joinMan + ':' + rr.premium + ':' + rr.term + ':' + rr.start : '';
+        },
+        payload: function () { return companyPayload(k); }
+      };
+    });
   }
 
   function init() {
@@ -266,6 +351,9 @@
       state: function () { return Object.assign({}, state); },
       applyCustomer: applyCustomer
     };
+    if (window.PENSION_COMPARE_SOURCES) {
+      window.PENSION_COMPARE_SOURCES.register({ tabKey: 'preset', label: '탭 ④ 국내 3사', options: quickOptions });
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

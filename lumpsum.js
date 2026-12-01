@@ -797,6 +797,65 @@
     renderWithdraw();
     renderPick();
     renderVs();
+    if (window.PENSION_COMPARE_SOURCES) window.PENSION_COMPARE_SOURCES.changed('lumpsum');
+  }
+
+  /* ---------- 탭 ① 비교표에 담기 ---------- */
+  /*
+   * 일시납은 월 납입액이 없으므로 원금을 12개월로 나눠 월 환산으로 넣는다(×12 = 원금 → 비교표 총납입 = 원금).
+   * 환급률은 공시 적립률(3년·5년) 또는 10년 적립률이고, 개시시점 값은 accAt 과 같은 기준(5년 이후 = 5년 적립률)이다.
+   */
+  function comparePayload(p) {
+    var opt = startOpt();
+    var pl = payoutOf(p, opt);
+    if (!pl) {
+      return { error: p.company + ' ' + p.name + '은(는) ' + startLabel(opt) + ' 개시가 안 됩니다' };
+    }
+    var principal = state.principal;
+    var acc = accAt(p, opt);
+    var startRate = acc == null ? 0 : (acc / principal) * 100;
+    var payLabel = principal >= 1e8
+      ? (principal / 1e8).toFixed(principal % 1e8 ? 1 : 0) + '억'
+      : comma(principal / 1e4) + '만';
+    var free = opt.age >= TAX_FREE_AGE;
+    return {
+      plan: {
+        sourceKey: 'lumpsum:' + p.id + ':' + state.start + ':' + principal,
+        name: p.company + ' ' + p.name + ' · 일시납 ' + payLabel + ' · ' + opt.title + ' 개시',
+        type: '일시납 연금(거치 후 종신)',
+        currency: 'KRW',
+        monthly: principal / 12,
+        payYears: 1,
+        startAge: opt.age,
+        payoutType: '종신(10년 보증)',
+        payoutMonthly: Math.round(pl.monthly),
+        rates: { y5: p.rate5 || 0, y10: p.rate10 || 0, y15: 0, y20: 0, start: startRate },
+        tags: ['일시납', free ? '비과세(55세 이후)' : '이자 15.4% 과세',
+          p.fixed != null ? '5년 확정 ' + p.fixed.toFixed(2) + '%' : '확정이율 요약서 미기재'],
+        caution: '원금 ' + won(principal) + ' 일시납 · ' + startLabel(opt) + ' 개시 · 예상 연금은 ' + srclong(pl.source)
+          + ' · 월 납입액은 원금의 12개월 환산 표기 · ' + (p.note || '약관·요약서 확인 필요'),
+        recommend: (p.channelText || p.channel || '—') + ' 판매 · '
+          + (p.wd != null ? '중도인출 해약환급금 ' + p.wd + '%' : '중도인출 요약서 미기재'),
+        color: null
+      }
+    };
+  }
+
+  /* 탭 ① 상단 [다른 탭 상품 바로 담기] — 지금 채널·원금·개시 시점의 대표 카드 그대로 */
+  function quickOptions() {
+    var opt = startOpt();
+    var payLabel = state.principal >= 1e8
+      ? (state.principal / 1e8).toFixed(state.principal % 1e8 ? 1 : 0) + '억'
+      : comma(state.principal / 1e4) + '만';
+    return cardList().map(function (p) {
+      return {
+        label: p.company,
+        note: opt.title + '·' + payLabel,
+        title: p.company + ' ' + p.name + ' · 원금 ' + won(state.principal) + ' · ' + startLabel(opt) + ' 개시',
+        key: function () { return 'lumpsum:' + p.id + ':' + state.start + ':' + state.principal; },
+        payload: function () { return comparePayload(p); }
+      };
+    });
   }
 
   function bind() {
@@ -887,6 +946,9 @@
       factor: factor,
       applyCustomer: applyCustomer
     };
+    if (window.PENSION_COMPARE_SOURCES) {
+      window.PENSION_COMPARE_SOURCES.register({ tabKey: 'lumpsum', label: '탭 ⑤ 일시납', options: quickOptions });
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
