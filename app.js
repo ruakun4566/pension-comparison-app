@@ -164,14 +164,22 @@
     toastTimer = setTimeout(function () { el.classList.remove('is-on'); }, 2400);
   }
 
-  /* ---------- chips ---------- */
+  /* ---------- 기본 플랜 토글 (탭 ① 상단 한 줄) ---------- */
+  /*
+   * 다른 탭에서 담은 상품(sourceKey 있음)은 바로 아래 「다른 탭 상품 바로 담기」 버튼이
+   * 켜고 끄는 역할을 하므로, 여기에는 샘플·직접 추가한 기본 플랜만 작게 한 줄로 둔다.
+   * (2026-12-01 텔레그램: 상단 칩 줄에 같은 상품이 두 번 나오던 것을 정리)
+   */
   function renderChips() {
     var box = $('#planChips');
-    box.innerHTML = state.plans.map(function (p, i) {
+    var bar = $('#planBar');
+    var manual = state.plans.filter(function (p) { return !p.sourceKey; });
+    box.innerHTML = manual.map(function (p) {
       return '<label class="chip ' + (p.included ? 'is-on' : 'is-off') + '" style="--dot:' + esc(p.color) + '" title="' + esc(p.name) + '">' +
         '<input type="checkbox" data-id="' + esc(p.id) + '" ' + (p.included ? 'checked' : '') + '>' +
         '<span class="dot"></span>' + esc(p.name) + '</label>';
     }).join('');
+    if (bar) bar.hidden = !manual.length;
     $$('.chip input', box).forEach(function (cb) {
       cb.addEventListener('change', function () {
         var plan = state.plans.filter(function (p) { return p.id === cb.dataset.id; })[0];
@@ -187,7 +195,7 @@
       });
     });
     var n = selectedPlans().length;
-    $('#chipHint').textContent = '선택된 플랜 ' + n + '개 · 최대 4개까지 한 번에 비교할 수 있습니다.';
+    $('#chipHint').textContent = '선택된 플랜 ' + n + '/' + MAX_COMPARE;
   }
 
   /* ---------- 다른 탭 상품 바로 담기 (탭 1 버튼) ---------- */
@@ -230,7 +238,9 @@
         var added = !!(key && Object.prototype.hasOwnProperty.call(used, key));
         var on = added && used[key];
         var cls = 'qa-btn' + (on ? ' is-on' : (added ? ' is-added' : '')) + (o.off ? ' is-off' : '');
-        var title = (o.title || o.label) + (o.note ? ' · ' + o.note : '') + (o.off && o.offReason ? ' · ' + o.offReason : '');
+        var title = (o.title || o.label) + (o.note ? ' · ' + o.note : '') +
+          (on ? ' · 다시 누르면 비교표에서 뺍니다' : '') +
+          (o.off && o.offReason ? ' · ' + o.offReason : '');
         return '<button type="button" class="' + cls + '" data-src="' + esc(src.tabKey) + '" data-key="' + esc(key) + '"' +
           ' title="' + esc(title) + '">' +
           '<i class="qa-ico" aria-hidden="true">' + (on ? '✓' : '+') + '</i>' + esc(o.label) +
@@ -242,7 +252,7 @@
     if (!rows.length) { host.hidden = true; host.innerHTML = ''; return; }
     host.hidden = false;
     host.innerHTML = '<div class="qa-head"><b>다른 탭 상품 바로 담기</b>' +
-      '<span class="hint">누르면 아래 「한눈에 비교」 표에 그 상품이 담깁니다 · 최대 4개</span></div>' +
+      '<span class="hint">누르면 아래 「한눈에 비교」 표에 담기고, <b>✓</b> 된 버튼을 다시 누르면 빠집니다 · 최대 4개</span></div>' +
       rows.join('');
   }
 
@@ -250,6 +260,16 @@
     var src = QUICK_SOURCES.filter(function (x) { return x.tabKey === btn.dataset.src; })[0];
     if (!src) return;
     var key = btn.dataset.key;
+    /* 이미 비교표에 담긴 상품(✓)을 다시 누르면 즉시 비교 목록에서 뺀다 — 토글 */
+    if (key) {
+      var picked = state.plans.filter(function (p) { return p.sourceKey === key; })[0];
+      if (picked && picked.included) {
+        picked.included = false;
+        save(); renderAll();
+        toast(picked.name + ' 을(를) 비교표에서 뺐습니다 · 다시 누르면 담깁니다');
+        return;
+      }
+    }
     var opts = [];
     try { opts = src.options() || []; } catch (e) { opts = []; }
     var opt = opts.filter(function (o) { return (o.key ? o.key() : '') === key; })[0];
@@ -285,7 +305,7 @@
     var table = $('#cmpTable');
     var plans = selectedPlans();
     if (!plans.length) {
-      table.innerHTML = '<tbody><tr><td class="empty-note">비교할 플랜을 위에서 선택하거나 <b>+ 상품 추가</b>로 새 플랜을 만들어 주세요.</td></tr></tbody>';
+      table.innerHTML = '<tbody><tr><td class="empty-note">위 <b>다른 탭 상품 바로 담기</b> 버튼이나 <b>+ 상품 추가</b>로 비교할 상품을 담아 주세요.</td></tr></tbody>';
       return;
     }
     var payoutBest = Math.max.apply(null, plans.map(function (p) { return p.payoutMonthly || 0; }));
@@ -1071,6 +1091,13 @@
     if (qa) qa.addEventListener('click', function (e) {
       var btn = e.target.closest ? e.target.closest('.qa-btn') : null;
       if (btn) quickAddClick(btn);
+    });
+    var btnClearPlans = $('#btnClearPlans');
+    if (btnClearPlans) btnClearPlans.addEventListener('click', function () {
+      if (!selectedPlans().length) { toast('이미 모두 해제되어 있습니다'); return; }
+      state.plans.forEach(function (p) { p.included = false; });
+      save(); renderAll();
+      toast('비교표를 비웠습니다 · 아래 버튼에서 다시 담을 수 있습니다');
     });
     $('#btnPaste').addEventListener('click', function () { $('#pasteError').hidden = true; pasteDialog.showModal(); });
     $('#btnClosePaste').addEventListener('click', function () { pasteDialog.close(); });

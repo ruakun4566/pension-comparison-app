@@ -45,7 +45,27 @@ with sync_playwright() as p:
     chk("live 탭① 바로담기 버튼 21개", pg.locator("#quickAdd .qa-btn").count() == 21, pg.locator("#quickAdd .qa-btn").count())
     pg.locator('#quickAdd .qa-btn[data-src="lumpsum"]').first.click()
     pg.wait_for_timeout(450)
-    chk("live 바로담기 클릭 시 칩 추가", pg.locator("#planChips .chip").count() == 5, pg.locator("#planChips .chip").count())
+    chk("live 4개 가득 → 담아 둠(is-added)",
+        "is-added" in (pg.locator('#quickAdd .qa-btn[data-src="lumpsum"]').first.get_attribute("class") or ""),
+        pg.locator('#quickAdd .qa-btn[data-src="lumpsum"]').first.get_attribute("class"))
+    chk("live 상단 칩 줄은 기본 4개만(중복 없음)", pg.locator("#planChips .chip").count() == 4,
+        pg.locator("#planChips .chip").count())
+    pg.click("#btnClearPlans")
+    pg.wait_for_timeout(400)
+    chk("live 모두 해제", pg.locator("#planChips .chip input:checked").count() == 0
+        and pg.locator("#tabCountBadge").inner_text().strip() == "0", pg.locator("#tabCountBadge").inner_text())
+    pg.locator('#quickAdd .qa-btn[data-src="lumpsum"]').first.click()
+    pg.wait_for_timeout(450)
+    chk("live 바로담기 클릭 시 담김(✓)",
+        "is-on" in (pg.locator('#quickAdd .qa-btn[data-src="lumpsum"]').first.get_attribute("class") or "")
+        and pg.locator("#tabCountBadge").inner_text().strip() == "1",
+        pg.locator("#tabCountBadge").inner_text())
+    pg.locator('#quickAdd .qa-btn[data-src="lumpsum"]').first.click()
+    pg.wait_for_timeout(450)
+    chk("live ✓ 재클릭 시 비교표에서 해제",
+        "is-on" not in (pg.locator('#quickAdd .qa-btn[data-src="lumpsum"]').first.get_attribute("class") or "")
+        and pg.locator("#tabCountBadge").inner_text().strip() == "0",
+        (pg.locator("#tabCountBadge").inner_text(), pg.locator('#quickAdd .qa-btn[data-src="lumpsum"]').first.get_attribute("class")))
     pg.click('#tabbar .tab[data-tab="preset"]')
     pg.wait_for_timeout(700)
     chk(f"live 탭4 실측 행 {EXPECT_OK}", pg.locator("#presetTableWrap tbody tr").count() == EXPECT_OK, pg.locator("#presetTableWrap tbody tr").count())

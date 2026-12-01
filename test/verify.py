@@ -991,12 +991,15 @@ def main():
             check("바로담기 3사 라벨에 설계 조건", "만40·30만·10년납·65세" in qa_txt, qa_txt[:200])
             qp.screenshot(path=os.path.join(SHOT, "27-탭1-바로담기.png"), full_page=True)
 
-            # 4개가 선택된 상태에서 누르면 가득 참 안내 + 상품은 칩으로 담아 둠
+            # 4개가 선택된 상태에서 누르면 가득 참 안내 + 상품은 담아 두되(B) 상단 칩 줄에는 중복해 두지 않는다
             qp.locator('#quickAdd .qa-btn[data-src="intl"]').first.click()
             qp.wait_for_timeout(450)
             check("4개 가득 상태 안내", "가득 찼습니다" in txt(qp, "#toast"), txt(qp, "#toast"))
-            check("가득 차도 칩에는 추가(5개)", qp.locator("#planChips .chip").count() == 5,
+            check("상단 칩 줄은 기본 4개만(중복 없음)", qp.locator("#planChips .chip").count() == 4,
                   qp.locator("#planChips .chip").count())
+            check("담아 둔 버튼은 is-added",
+                  "is-added" in (qp.locator('#quickAdd .qa-btn[data-src="intl"]').first.get_attribute("class") or ""),
+                  qp.locator('#quickAdd .qa-btn[data-src="intl"]').first.get_attribute("class"))
             check("배지는 그대로 4", txt(qp, "#tabCountBadge") == "4")
 
             # 자리를 비우고 탭 ②·④·⑤·⑥ 버튼으로 각각 담기
@@ -1063,13 +1066,25 @@ def main():
             check("미조회 시점은 —로 표시(0원 아님)", "0원" not in row5 and "—" in row5, row5[:160])
             qp.screenshot(path=os.path.join(SHOT, "28-탭1-4탭상품-비교표.png"), full_page=True)
 
-            # 같은 버튼 다시 → 갱신(중복 없음)
+            # 같은 버튼을 다시 누르면 비교표에서 바로 빠진다(토글) → 한 번 더 누르면 다시 담긴다
             before_n = len(qp.evaluate("window.__pensionApp.getState().plans"))
             qp.locator('#quickAdd .qa-btn[data-src="intl"]').first.click()
             qp.wait_for_timeout(450)
             after_n = len(qp.evaluate("window.__pensionApp.getState().plans"))
-            check("같은 조건 재클릭은 갱신(중복 없음)", before_n == after_n and "갱신" in txt(qp, "#toast"),
+            check("✓ 버튼 재클릭 = 비교표에서 해제(중복 없음)",
+                  before_n == after_n and "뺐습니다" in txt(qp, "#toast"),
                   (before_n, after_n, txt(qp, "#toast")))
+            check("해제 후 배지 1 감소", txt(qp, "#tabCountBadge") == "3", txt(qp, "#tabCountBadge"))
+            check("해제된 버튼은 ✓ → is-added",
+                  "is-added" in (qp.locator('#quickAdd .qa-btn[data-src="intl"]').first.get_attribute("class") or ""),
+                  qp.locator('#quickAdd .qa-btn[data-src="intl"]').first.get_attribute("class"))
+            heads_off = [h.replace("\n", " ") for h in qp.locator("#cmpTable thead .plan-head").all_inner_texts()]
+            check("해제한 상품은 비교표에서 사라짐", all("Generali" not in h for h in heads_off), heads_off)
+            qp.locator('#quickAdd .qa-btn[data-src="intl"]').first.click()
+            qp.wait_for_timeout(450)
+            check("다시 누르면 재담김(4/4)", txt(qp, "#tabCountBadge") == "4",
+                  txt(qp, "#tabCountBadge"))
+            check("재담김 토스트", "담았습니다" in txt(qp, "#toast"), txt(qp, "#toast"))
 
             # 탭 ② 납입기간을 5년납으로 → 버튼 라벨·담긴 조건이 따라온다
             qp.click('#tabbar .tab[data-tab="intl"]')
@@ -1095,6 +1110,16 @@ def main():
             qp.wait_for_timeout(500)
             preset_btns = [b.replace("\n", " ") for b in qp.locator('#quickAdd .qa-btn[data-src="preset"]').all_inner_texts()]
             check("나이 47 → 탭④ 버튼이 만50 실측으로 변경", all("만50" in b for b in preset_btns), preset_btns)
+
+            # 상단 「모두 해제」 — 비교표를 비우고 담는 자리로 안내
+            qp.click("#btnClearPlans")
+            qp.wait_for_timeout(450)
+            check("모두 해제 → 배지 0", txt(qp, "#tabCountBadge") == "0", txt(qp, "#tabCountBadge"))
+            check("모두 해제 → 선택 0개", qp.locator("#planChips .chip input:checked").count() == 0)
+            check("모두 해제 → 안내 문구로", "담아 주세요" in txt(qp, "#cmpTable"), txt(qp, "#cmpTable")[:120])
+            check("모두 해제 → ✓ 버튼 없음", qp.locator("#quickAdd .qa-btn.is-on").count() == 0,
+                  qp.locator("#quickAdd .qa-btn.is-on").count())
+            qp.screenshot(path=os.path.join(SHOT, "29-탭1-모두해제.png"), full_page=True)
             qc.close()
 
             page.click('#tabbar .tab[data-tab="compare"]')
