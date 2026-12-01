@@ -85,6 +85,21 @@ def txt(page, sel):
     return page.locator(sel).inner_text().strip()
 
 
+def shot(page, path, full_page=True, tries=3):
+    """수백 행짜리 표의 full_page 캡처는 가끔 실패한다. 몇 번 다시 시도하고, 계속 안 되면 화면만 찍는다."""
+    for _ in range(tries):
+        try:
+            page.screenshot(path=path, full_page=full_page)
+            return True
+        except Exception:
+            page.wait_for_timeout(500)
+    try:
+        page.screenshot(path=path, full_page=False)
+    except Exception:
+        return False
+    return False
+
+
 def main():
     srv = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT)],
                            cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -350,7 +365,7 @@ def main():
             # 1,000행이 넘는 전체 표는 full_page 캡처가 실패하므로 기본 화면(실측만)으로 되돌려 캡처
             page.select_option("#presetStatus", "ok")
             page.wait_for_timeout(300)
-            page.screenshot(path=os.path.join(SHOT, "16-tab4-프리셋.png"), full_page=True)
+            shot(page, os.path.join(SHOT, "16-tab4-프리셋.png"))
 
             # ============ 8c. 탭 5 : 일시납 연금 비교 ============
             page.click('#tabbar .tab[data-tab="lumpsum"]')
@@ -770,7 +785,7 @@ def main():
                   mp.evaluate("document.documentElement.scrollWidth"))
             check(f"모바일 탭4 실측 행 {P_OK}건", mp.locator("#presetTableWrap tbody tr").count() == P_OK)
             check("모바일 플로팅 카카오", mp.locator("#kakaoFloat").is_visible())
-            mp.screenshot(path=os.path.join(SHOT, "17-mobile-tab4.png"), full_page=True)
+            shot(mp, os.path.join(SHOT, "17-mobile-tab4.png"))
             mp.click('#tabbar .tab[data-tab="lumpsum"]')
             mp.wait_for_timeout(600)
             check("모바일 탭5 가로 스크롤 없음", mp.evaluate("document.documentElement.scrollWidth") <= 400,
@@ -803,6 +818,151 @@ def main():
             tp.screenshot(path=os.path.join(SHOT, "14-tablet-tab2.png"), full_page=True)
             check("태블릿 탭2 2열 배치", tp.locator(".intl-card").count() == 4)
             t.close()
+
+            # ============ 12. 백데이터 배지 · 상담정보 전 탭 연동 · ITA 강조 ============
+            # 저장된 값이 없는 새 브라우저로 확인한다(기본값이 바뀌지 않았는지 함께 본다).
+            lc = browser.new_context(viewport={"width": 1440, "height": 950}, locale="ko-KR")
+            lp = lc.new_page()
+            lp.on("console", lambda m: errors.append("console:" + m.type + ": " + m.text) if m.type == "error" else None)
+            lp.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+            lp.on("dialog", lambda d: d.accept())
+            lp.goto(BASE, wait_until="networkidle")
+            lp.wait_for_timeout(700)
+
+            check("백데이터 배지 표시", lp.locator("#syncBar").is_visible())
+            check("백데이터 확인일만 작게 표기", "백데이터 확인 2026-11-30" in txt(lp, "#syncBar"), txt(lp, "#syncBar"))
+            check("기본 상태는 경고 아님", "is-alert" not in (lp.get_attribute("#syncBar", "class") or ""))
+            lp.evaluate("""() => { window.APP_SYNC_STATUS = { lastChecked:'2026-12-07', needsUpdate:true, updatedAt:'2026-12-07',
+                summary:'탭 ⑥ 확정금리 2건 변경', tabs:[{tab:'monthly',label:'탭 ⑥ 매월 적립형',summary:'요율표 2건'}] };
+                window.__pensionApp.renderSyncStatus(); }""")
+            bar_txt = txt(lp, "#syncBar")
+            check("업데이트 필요 배지", "is-alert" in (lp.get_attribute("#syncBar", "class") or ""))
+            check("업데이트 필요 문구", "원본 백데이터 업데이트 필요함" in bar_txt, bar_txt)
+            check("업데이트 요약·탭 설명", "확정금리 2건" in bar_txt and "탭 ⑥" in bar_txt, bar_txt)
+            check("업데이트 툴팁", "2026-12-07" in (lp.get_attribute("#syncBar", "title") or ""))
+            lp.evaluate("""() => { window.APP_SYNC_STATUS = { lastChecked:'2026-11-30', needsUpdate:false, updatedAt:'', summary:'' };
+                window.__pensionApp.renderSyncStatus(); }""")
+
+            # 상담정보 → 전 탭
+            lp.fill("#custName", "김테스트")
+            lp.dispatch_event("#custName", "input")
+            lp.fill("#custBirth", "801216")
+            lp.dispatch_event("#custBirth", "change")
+            lp.wait_for_timeout(250)
+            check("생년월일 801216 → 1980-12-16", lp.input_value("#custBirth") == "1980-12-16", lp.input_value("#custBirth"))
+            check("생년월일 → 나이 자동(45세)", lp.input_value("#custAge") == "45", lp.input_value("#custAge"))
+            lp.fill("#custRetire", "65")
+            lp.dispatch_event("#custRetire", "input")
+            lp.wait_for_timeout(450)
+
+            lp.click('#tabbar .tab[data-tab="monthly"]')
+            lp.wait_for_timeout(650)
+            check("탭6 고객명 연동", lp.input_value("#moName") == "김테스트", lp.input_value("#moName"))
+            check("탭6 생년월일 연동", lp.input_value("#moDob") == "1980-12-16", lp.input_value("#moDob"))
+            check("탭6 개시나이 연동", lp.input_value("#moStart") == "65", lp.input_value("#moStart"))
+            check("탭6 보험나이 46세", "46세" in txt(lp, "#moSummary").replace("\n", " "), txt(lp, "#moSummary")[:80])
+            check("탭6 안내장 고객명·생년월일", "김테스트" in txt(lp, "#moSheetName") and "1980-12-16" in txt(lp, "#moSheetDob"))
+            check("탭6 연동 안내(생년월일 있음)", "연동 중" in txt(lp, "#moLinkNote"), txt(lp, "#moLinkNote"))
+            lp.evaluate("window.__pensionApp.updateCustomer({birth:''}, 'compare')")
+            lp.wait_for_timeout(300)
+            check("탭6 나이만 있으면 생년월일 요청", "생년월일이 있어야" in txt(lp, "#moLinkNote"), txt(lp, "#moLinkNote"))
+            lp.evaluate("window.__pensionApp.updateCustomer({birth:'1980-12-16', age:45}, 'compare')")
+            lp.wait_for_timeout(300)
+
+            lp.click('#tabbar .tab[data-tab="lumpsum"]')
+            lp.wait_for_timeout(500)
+            ls_st = lp.evaluate("window.__lumpsumTab.state()")
+            check("탭5 가입나이 연동(45)", ls_st["joinAge"] == 45, ls_st["joinAge"])
+            check("탭5 개시 시점 연동(만 55세 10년차)", ls_st["start"] == "s10", ls_st["start"])
+
+            lp.click('#tabbar .tab[data-tab="preset"]')
+            lp.wait_for_timeout(600)
+            check("탭4 가입나이 연동(45→실측 50)", lp.input_value("#presetJoin") == "50", lp.input_value("#presetJoin"))
+            check("탭4 개시나이 연동(65)", lp.input_value("#presetStart") == "65", lp.input_value("#presetStart"))
+            check("탭4 연동 안내 문구", lp.locator("#presetLinkNote").is_visible() and "45세" in txt(lp, "#presetLinkNote"),
+                  txt(lp, "#presetLinkNote"))
+
+            # 개별 탭 → 탭1
+            lp.click('#tabbar .tab[data-tab="lumpsum"]')
+            lp.wait_for_timeout(400)
+            lp.fill("#lsJoinAge", "52")
+            lp.dispatch_event("#lsJoinAge", "input")
+            lp.wait_for_timeout(500)
+            check("탭5 → 탭1 나이", lp.evaluate("window.__pensionApp.customer().age") == 52,
+                  lp.evaluate("window.__pensionApp.customer()"))
+            check("탭5 → 탭1 나이·생년월일 일치", lp.evaluate("window.__pensionApp.customer().birth") == "1973-12-16",
+                  lp.evaluate("window.__pensionApp.customer()"))
+            lp.click('#lsStart [data-start="s55"]')
+            lp.wait_for_timeout(500)
+            check("탭5 → 탭1 목표 은퇴(만 55세)", lp.evaluate("window.__pensionApp.customer().retireAge") == 55,
+                  lp.evaluate("window.__pensionApp.customer()"))
+
+            lp.click('#tabbar .tab[data-tab="monthly"]')
+            lp.wait_for_timeout(600)
+            lp.fill("#moDob", "1975-05-05")
+            lp.dispatch_event("#moDob", "change")
+            lp.wait_for_timeout(600)
+            cust = lp.evaluate("window.__pensionApp.customer()")
+            check("탭6 → 탭1 생년월일", cust["birth"] == "1975-05-05", cust)
+            check("탭6 → 탭1 나이(만 51)", cust["age"] == 51, cust)
+            lp.click('#moQuickStart [data-start="70"]')
+            lp.wait_for_timeout(600)
+            check("탭6 → 탭1 목표 은퇴 70", lp.evaluate("window.__pensionApp.customer().retireAge") == 70,
+                  lp.evaluate("window.__pensionApp.customer()"))
+
+            # 나이 수정 → 생년월일 연도 보정
+            lp.click('#tabbar .tab[data-tab="compare"]')
+            lp.wait_for_timeout(300)
+            lp.fill("#custAge", "60")
+            lp.dispatch_event("#custAge", "input")
+            lp.wait_for_timeout(400)
+            check("나이 수정 시 생년월일 연도 보정", lp.input_value("#custBirth") == "1966-05-05", lp.input_value("#custBirth"))
+
+            # 환율 연동 (탭 ②·③)
+            lp.fill("#fxRate", "1500")
+            lp.dispatch_event("#fxRate", "input")
+            lp.wait_for_timeout(500)
+            lp.click('#tabbar .tab[data-tab="intl"]')
+            lp.wait_for_timeout(500)
+            check("탭2 수동 환율 1,500", "1,500" in txt(lp, "#intlRateLabel"), txt(lp, "#intlRateLabel"))
+            check("탭2 직접입력칸 1,500", lp.input_value("#intlRateManual") == "1,500", lp.input_value("#intlRateManual"))
+            lp.click('#tabbar .tab[data-tab="ita"]')
+            lp.wait_for_timeout(500)
+            check("탭3 환율 1,500", "1,500" in txt(lp, "#itaRateLabel"), txt(lp, "#itaRateLabel"))
+            lp.click('#tabbar .tab[data-tab="intl"]')
+            lp.wait_for_timeout(400)
+            lp.fill("#intlRateManual", "1,300")
+            lp.dispatch_event("#intlRateManual", "input")
+            lp.dispatch_event("#intlRateManual", "change")
+            lp.wait_for_timeout(600)
+            check("탭2 → 탭1 환율", lp.evaluate("window.__pensionApp.customer().fxRate") == 1300,
+                  lp.evaluate("window.__pensionApp.customer()"))
+            lp.click('#tabbar .tab[data-tab="compare"]')
+            lp.wait_for_timeout(300)
+            check("탭1 환율칸 1300", lp.input_value("#fxRate") == "1300", lp.input_value("#fxRate"))
+
+            # ITA 강조 — 수익률 해제, 만기환급금(USD·원화) 2개 강조
+            lp.click('#tabbar .tab[data-tab="ita"]')
+            lp.wait_for_timeout(500)
+            check("ITA 강조 카드 2개", lp.locator("#itaSummary .ita-scard.hl").count() == 2,
+                  lp.locator("#itaSummary .ita-scard.hl").count())
+            hl_labels = lp.locator("#itaSummary .ita-scard.hl .lbl").all_inner_texts()
+            check("ITA 강조 = 만기환급금 USD·원화",
+                  hl_labels == ["예상 만기환급금 (USD)", "예상 만기환급금 (원화)"], hl_labels)
+            check("ITA 수익률 카드 강조 해제", "hl" not in (lp.locator("#itaSummary .ita-scard").nth(1).get_attribute("class") or ""))
+            check("ITA 강조 글자 확대",
+                  lp.evaluate("getComputedStyle(document.querySelector('#itaSummary .ita-scard.hl .val')).fontSize") == "20px")
+            lp.screenshot(path=os.path.join(SHOT, "26-전탭연동-ITA강조.png"), full_page=True)
+
+            # 저장 유지
+            lp.reload(wait_until="networkidle")
+            lp.wait_for_timeout(900)
+            cust = lp.evaluate("window.__pensionApp.customer()")
+            check("새로고침 후 상담정보 유지", cust["name"] == "김테스트" and cust["birth"] == "1966-05-05" and cust["age"] == 60, cust)
+            check("새로고침 후 탭6 연동 유지", lp.evaluate("window.__monthlyTab.state().name") == "김테스트",
+                  lp.evaluate("window.__monthlyTab.state()"))
+            check("인쇄 머리말 상담정보", "김테스트" in txt(lp, "#printMeta"), txt(lp, "#printMeta"))
+            lc.close()
 
             page.click('#tabbar .tab[data-tab="compare"]')
             page.wait_for_timeout(400)

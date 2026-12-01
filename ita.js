@@ -47,7 +47,13 @@
   function save() {
     try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* 무시 */ }
   }
+  /* 적용 환율 — 탭 ① 상담정보의 환율을 그대로 쓴다(없으면 실시간 환율). */
   function rate() {
+    var app = window.APP_CUSTOMER;
+    if (app && app.fx) {
+      var v = app.fx();
+      if (v) return v;
+    }
     var fx = window.APP_FX;
     return fx && fx.rate ? fx.rate : 1350;
   }
@@ -147,9 +153,9 @@
     var p = product();
     var cards = [
       { label: '총 납입 원금', value: fmtUSD(cur.principal), sub: fmtKRW(cur.principal * rate()), cls: '' },
-      { label: cur.term + '년 후 예상 수익률', value: '+' + cur.ret.toFixed(1) + '%', sub: '연평균 ' + state.targetRate + '% 기준', cls: 'hl' },
-      { label: '예상 만기환급금 (USD)', value: fmtUSD(cur.fv), sub: '원금의 ' + (cur.principal ? (cur.fv / cur.principal * 100).toFixed(0) : 0) + '%', cls: '' },
-      { label: '예상 만기환급금 (원화)', value: fmtKRW(cur.fv * rate()), sub: '현재 환율 기준', cls: '' }
+      { label: cur.term + '년 후 예상 수익률', value: '+' + cur.ret.toFixed(1) + '%', sub: '연평균 ' + state.targetRate + '% 기준', cls: '' },
+      { label: '예상 만기환급금 (USD)', value: fmtUSD(cur.fv), sub: '원금의 ' + (cur.principal ? (cur.fv / cur.principal * 100).toFixed(0) : 0) + '%', cls: 'hl' },
+      { label: '예상 만기환급금 (원화)', value: fmtKRW(cur.fv * rate()), sub: '현재 환율 기준', cls: 'hl' }
     ];
     if (cur.guaranteeValue) {
       cards.push({ label: '최소보증 환급금', value: fmtUSD(cur.guaranteeValue), sub: '원금의 ' + cur.guaranteeReturn + '% 보장', cls: 'guar' });
@@ -446,6 +452,13 @@
 
     if (window.APP_FX && window.APP_FX.subscribe) {
       window.APP_FX.subscribe(function () {
+        if (!document.body.dataset.tab || document.body.dataset.tab === 'ita') render();
+      });
+    }
+    /* 탭 ① 상담정보의 환율이 바뀌면 이 탭의 원화 환산도 같이 바뀐다 */
+    if (window.APP_CUSTOMER && window.APP_CUSTOMER.on) {
+      window.APP_CUSTOMER.on(function (d) {
+        if (!d || d.origin === 'ita') return;
         if (!document.body.dataset.tab || document.body.dataset.tab === 'ita') render();
       });
     }

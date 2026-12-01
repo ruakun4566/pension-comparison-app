@@ -104,7 +104,7 @@
     var presets = (window.PENSION_PRESETS || []).map(normalizePlan);
     return {
       version: 1,
-      customer: { name: '', age: '', retireAge: '', date: new Date().toISOString().slice(0, 10) },
+      customer: { name: '', birth: '', age: '', retireAge: '', date: new Date().toISOString().slice(0, 10) },
       fxRate: 1400,
       fxAuto: true,
       plans: presets,
@@ -432,6 +432,42 @@
     renderChart();
     renderPrintMeta();
     renderTabBadge();
+    renderSyncStatus();
+  }
+
+  /* ---------- 백데이터 점검 배지 (data/sync-status.js) ---------- */
+  function renderSyncStatus() {
+    var bar = $('#syncBar');
+    if (!bar) return;
+    var s = window.APP_SYNC_STATUS || {};
+    var last = s.lastChecked ? String(s.lastChecked) : '';
+    if (!last && !s.needsUpdate) { bar.hidden = true; return; }
+    bar.hidden = false;
+    var title = $('#syncTitle'), sum = $('#syncSummary');
+    if (s.needsUpdate === true) {
+      bar.classList.add('is-alert');
+      title.textContent = '원본 백데이터 업데이트 필요함';
+      var lines = [];
+      var when = s.updatedAt ? ' (' + s.updatedAt + ' 감지)' : '';
+      lines.push((s.summary ? String(s.summary) : '주간 점검에서 원본 자료가 바뀐 것을 확인했습니다.') + when);
+      if (Array.isArray(s.tabs)) {
+        s.tabs.forEach(function (t) {
+          if (!t) return;
+          lines.push((t.label || t.tab || '') + (t.summary ? ' — ' + t.summary : ''));
+        });
+      }
+      if (last) lines.push('마지막 확인 ' + last);
+      sum.textContent = lines.join(' · ');
+      var tip = lines.join('\n');
+      bar.title = tip;
+      sum.title = tip;
+    } else {
+      bar.classList.remove('is-alert');
+      title.textContent = '';
+      sum.textContent = '백데이터 확인 ' + last;
+      bar.title = '원본 백데이터를 마지막으로 확인한 날: ' + last;
+      sum.title = bar.title;
+    }
   }
 
   function renderTabBadge() {
@@ -770,28 +806,174 @@
   }
   function closeJsonMenu() { if (jsonMenu) { jsonMenu.remove(); jsonMenu = null; } }
 
+  /* ---------- 상담정보 — 전 탭 공통 연동 ---------- */
+  /*
+   * 탭 ① 상담정보(고객명 · 생년월일 · 나이 · 목표 은퇴 나이 · 환율)를 앱 전체의 단일 값으로 둔다.
+   *   · 여기서 고치면 document 의 'app:customer' 이벤트로 탭 ②~⑥에 전달된다.
+   *   · 반대로 개별 탭에서 나이·생년월일·개시나이·환율을 바꾸면 APP_CUSTOMER.update() 로 이곳에 올려 보낸다.
+   *   · 값을 올려 보낸 탭은 자기 이벤트(origin)를 무시해 서로 되돌리는 순환을 막는다.
+   */
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  /* '1980-12-16' · '1980.12.16' · '801216' · '19801216' → 'YYYY-MM-DD' (형식이 틀리면 null) */
+  function normBirth(v) {
+    var s = String(v == null ? '' : v).replace(/\s+/g, '');
+    if (!s) return '';
+    var m = /^(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})$/.exec(s) || /^(\d{4})(\d{2})(\d{2})$/.exec(s);
+    if (!m) {
+      var m6 = /^(\d{2})(\d{2})(\d{2})$/.exec(s);
+      if (m6) {
+        var yy = +m6[1];
+        m = [s, String(yy <= 29 ? 2000 + yy : 1900 + yy), m6[2], m6[3]];
+      }
+    }
+    if (!m) return null;
+    var y = +m[1], mo = +m[2], d = +m[3];
+    if (!(y >= 1900 && y <= 2100) || !(mo >= 1 && mo <= 12) || !(d >= 1 && d <= 31)) return null;
+    return y + '-' + pad2(mo) + '-' + pad2(d);
+  }
+  /* 만 나이 — 오늘 기준. 생년월일이 없으면 null */
+  function birthToAge(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    if (!m) return null;
+    var now = new Date();
+    var age = now.getFullYear() - (+m[1]);
+    if (now.getMonth() + 1 < +m[2] || (now.getMonth() + 1 === +m[2] && now.getDate() < +m[3])) age--;
+    return age >= 0 && age <= 120 ? age : null;
+  }
+  /* 나이를 고쳤을 때 생년월일의 연도를 그 나이에 맞춰 옮긴다(월·일 유지). */
+  function birthForAge(age, birth) {
+    var b = normBirth(birth);
+    if (!b) return '';
+    var curAge = birthToAge(b);
+    if (curAge == null || curAge === Math.round(num(age))) return b;
+    var parts = b.split('-');
+    var y = (+parts[0]) + (curAge - Math.round(num(age)));
+    var cand = y + '-' + parts[1] + '-' + parts[2];
+    if (birthToAge(cand) !== Math.round(num(age))) {
+      if (birthToAge((y + 1) + '-' + parts[1] + '-' + parts[2]) === Math.round(num(age))) cand = (y + 1) + '-' + parts[1] + '-' + parts[2];
+      else if (birthToAge((y - 1) + '-' + parts[1] + '-' + parts[2]) === Math.round(num(age))) cand = (y - 1) + '-' + parts[1] + '-' + parts[2];
+    }
+    return normBirth(cand) || b;
+  }
+
+  function customerSnapshot() {
+    var c = state.customer || {};
+    var empty = function (v) { return v === '' || v == null; };
+    return {
+      name: c.name || '',
+      birth: c.birth || '',
+      age: empty(c.age) ? '' : Math.round(num(c.age)),
+      retireAge: empty(c.retireAge) ? '' : Math.round(num(c.retireAge)),
+      date: c.date || '',
+      fxRate: fx(),
+      fxAuto: state.fxAuto !== false
+    };
+  }
+  var emitTimer = null, emitOrigin = '';
+  function emitCustomer(origin) {
+    emitOrigin = origin || '';
+    clearTimeout(emitTimer);
+    emitTimer = setTimeout(function () {
+      try {
+        document.dispatchEvent(new CustomEvent('app:customer', {
+          detail: { origin: emitOrigin, customer: customerSnapshot() }
+        }));
+      } catch (e) { /* CustomEvent 미지원 환경 무시 */ }
+    }, 60);
+  }
+
+  /* patch: {name, birth, age, retireAge, date, fxRate, fxAuto} */
+  function updateCustomer(patch, origin) {
+    patch = patch || {};
+    var c = state.customer = state.customer || {};
+    var fxTouched = false;
+    if (patch.name !== undefined) c.name = String(patch.name == null ? '' : patch.name).slice(0, 40);
+    if (patch.birth !== undefined) c.birth = patch.birth ? (normBirth(patch.birth) || c.birth || '') : '';
+    if (patch.age !== undefined) {
+      c.age = (patch.age === '' || patch.age == null) ? '' : Math.round(num(patch.age));
+      /* 나이만 바꿦고 생년월일이 있으면 연도를 맞춰 두 값이 어긋나지 않게 한다(어느 탭에서 바꾸든 같은 규칙). */
+      if (patch.birth === undefined && c.birth && c.age !== '') c.birth = birthForAge(c.age, c.birth) || c.birth;
+    }
+    if (patch.retireAge !== undefined) c.retireAge = (patch.retireAge === '' || patch.retireAge == null) ? '' : Math.round(num(patch.retireAge));
+    if (patch.date !== undefined) c.date = String(patch.date || '');
+    if (patch.fxRate !== undefined || patch.fxAuto !== undefined) {
+      fxTouched = true;
+      if (patch.fxAuto === true && patch.fxRate === undefined) {
+        state.fxAuto = true;
+        state.fxRate = Math.round((FX.rate || 1400) / 10) * 10 || state.fxRate;
+      } else {
+        if (patch.fxRate !== undefined) state.fxRate = num(patch.fxRate, 1400) || 1400;
+        state.fxAuto = patch.fxAuto !== undefined ? !!patch.fxAuto : false;
+      }
+    }
+    save();
+    syncInputs();
+    if (fxTouched) { renderTable(); renderChart(); }
+    renderPrintMeta();
+    emitCustomer(origin);
+  }
+
+  window.APP_CUSTOMER = {
+    get: function () { return customerSnapshot(); },
+    update: updateCustomer,
+    on: function (cb) {
+      document.addEventListener('app:customer', function (e) { cb(e.detail || {}); });
+    },
+    fx: function () { return fx(); },
+    ageFromBirth: birthToAge,
+    normBirth: normBirth
+  };
+
   /* ---------- inputs ---------- */
   function syncInputs() {
     var c = state.customer || {};
-    $('#custName').value = c.name || '';
-    $('#custAge').value = c.age == null ? '' : c.age;
-    $('#custRetire').value = c.retireAge == null ? '' : c.retireAge;
-    $('#custDate').value = c.date || '';
-    $('#fxRate').value = state.fxRate || 1400;
+    var set = function (sel, val) {
+      var el = $(sel);
+      if (el && document.activeElement !== el) el.value = val == null ? '' : val;
+    };
+    set('#custName', c.name || '');
+    set('#custBirth', c.birth || '');
+    set('#custAge', c.age == null ? '' : c.age);
+    set('#custRetire', c.retireAge == null ? '' : c.retireAge);
+    set('#custDate', c.date || '');
+    set('#fxRate', state.fxRate || 1400);
   }
 
   function bindInputs() {
-    [['#custName', 'name'], ['#custAge', 'age'], ['#custRetire', 'retireAge'], ['#custDate', 'date']].forEach(function (pair) {
-      $(pair[0]).addEventListener('input', function (e) {
-        state.customer[pair[1]] = e.target.value;
-        renderPrintMeta();
-        save();
-      });
+    $('#custName').addEventListener('input', function (e) {
+      updateCustomer({ name: e.target.value }, 'compare');
+    });
+    /* 생년월일 — 입력을 마치면(blur/Enter) 형식을 정리하고 나이를 자동 계산 */
+    var applyBirth = function () {
+      var el = $('#custBirth');
+      var raw = el.value.trim();
+      if (!raw) { updateCustomer({ birth: '' }, 'compare'); return; }
+      var iso = normBirth(raw);
+      if (!iso) { toast('생년월일은 1980-12-16 또는 801216 형식으로 넣어 주세요'); el.value = state.customer.birth || ''; return; }
+      var age = birthToAge(iso);
+      el.value = iso;
+      updateCustomer({ birth: iso, age: age == null ? state.customer.age : age }, 'compare');
+    };
+    $('#custBirth').addEventListener('change', applyBirth);
+    $('#custBirth').addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      applyBirth();
+      $('#custBirth').blur();
+    });
+    $('#custAge').addEventListener('input', function (e) {
+      var raw = e.target.value.trim();
+      updateCustomer({ age: raw === '' ? '' : num(raw) }, 'compare');
+    });
+    $('#custRetire').addEventListener('input', function (e) {
+      var raw = e.target.value.trim();
+      updateCustomer({ retireAge: raw === '' ? '' : num(raw) }, 'compare');
+    });
+    $('#custDate').addEventListener('input', function (e) {
+      updateCustomer({ date: e.target.value }, 'compare');
     });
     $('#fxRate').addEventListener('input', function (e) {
-      state.fxRate = num(e.target.value, 1400) || 1400;
-      state.fxAuto = false;
-      renderTable(); renderChart(); renderPrintMeta(); save();
+      updateCustomer({ fxRate: num(e.target.value, 1400) || 1400, fxAuto: false }, 'compare');
     });
     $$('.seg-btn').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -837,7 +1019,10 @@
       switchTab: switchTab,
       activeTab: function () { return activeTab; },
       toast: toast,
-      fxRate: function () { return fx(); }
+      fxRate: function () { return fx(); },
+      customer: function () { return customerSnapshot(); },
+      updateCustomer: updateCustomer,
+      renderSyncStatus: renderSyncStatus
     };
   }
 
@@ -868,7 +1053,8 @@
         state.fxRate = Math.round(FX.rate / 10) * 10 || 1400;
         var fxInput = $('#fxRate');
         if (fxInput) fxInput.value = state.fxRate;
-        renderTable(); renderChart(); save();
+        renderTable(); renderChart(); renderPrintMeta(); save();
+        emitCustomer('fx');
       }
     })
     .catch(function () {

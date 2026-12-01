@@ -71,10 +71,34 @@
   }
 
   /* ---------- 환율 ---------- */
+  /* 직접 입력 모드면 그 값, 아니면 앱 공통 환율(탭 ① 상담정보와 같은 값)을 쓴다. */
   function exRate() {
     if (state.rateMode === 'manual') return num(state.rateManual, 1350) || 1350;
+    var app = window.APP_CUSTOMER;
+    if (app && app.fx) {
+      var v = app.fx();
+      if (v) return v;
+    }
     var fx = window.APP_FX;
     return fx && fx.rate ? fx.rate : 1350;
+  }
+
+  /* 탭 ① 상담정보의 환율을 이 탭에 반영한다(직접 입력 모드로 맞춰 값이 어긋나지 않게). */
+  function applyCustomer(d) {
+    var c = (d && d.customer) || {};
+    if (!c.fxRate) return;
+    if (c.fxAuto === false) {
+      state.rateMode = 'manual';
+      state.rateManual = Math.round(c.fxRate);
+      state.syncedFx = true;
+    } else if (state.syncedFx) {
+      state.rateMode = 'auto';
+      state.syncedFx = false;
+    } else {
+      return;
+    }
+    $$('#intlRateMode .seg-btn').forEach(function (b) { b.classList.toggle('is-on', b.dataset.rate === state.rateMode); });
+    render();
   }
 
   /* ---------- 원본 계산식 ---------- */
@@ -964,7 +988,11 @@
     $$('#intlRateMode .seg-btn').forEach(function (b) {
       b.addEventListener('click', function () {
         state.rateMode = b.dataset.rate;
+        state.syncedFx = false;
         $$('#intlRateMode .seg-btn').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+        if (state.rateMode === 'auto' && window.APP_CUSTOMER && window.APP_CUSTOMER.update) {
+          window.APP_CUSTOMER.update({ fxAuto: true }, 'intl');
+        }
         render();
       });
     });
@@ -982,6 +1010,14 @@
         state[pair[1]] = raw ? parseInt(raw, 10) : 0;
         render();
       });
+    });
+    /* 직접 입력한 환율은 입력을 마쳤을 때 탭 ① 상담정보로 올려 보낸다 */
+    $('#intlRateManual').addEventListener('change', function () {
+      if (state.rateMode !== 'manual' || !state.rateManual) return;
+      state.syncedFx = false;
+      if (window.APP_CUSTOMER && window.APP_CUSTOMER.update) {
+        window.APP_CUSTOMER.update({ fxRate: state.rateManual, fxAuto: false }, 'intl');
+      }
     });
     // 프로모션 모달
     var dialog = $('#promoDialog');
@@ -1024,6 +1060,12 @@
     if (window.APP_FX && window.APP_FX.subscribe) {
       window.APP_FX.subscribe(function () { if (!document.body.dataset.tab || document.body.dataset.tab === 'intl') render(); });
     }
+    if (window.APP_CUSTOMER && window.APP_CUSTOMER.on) {
+      window.APP_CUSTOMER.on(function (d) {
+        if (!d || d.origin === 'intl') return;
+        applyCustomer(d);
+      });
+    }
   }
 
   function init() {
@@ -1035,6 +1077,9 @@
     $('#intlWithdrawal').value = state.withdrawal;
     $('#intlPrepay').checked = state.prepay;
     bind();
+    if (window.APP_CUSTOMER && window.APP_CUSTOMER.get) {
+      applyCustomer({ origin: 'init', customer: window.APP_CUSTOMER.get() });
+    }
     render();
   }
 

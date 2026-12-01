@@ -147,6 +147,37 @@
   }
   function startLabel(o) { return o.title + ' (' + o.sub + ')'; }
 
+  /* ---------- 탭 ① 상담정보 연동 (가입나이 · 개시 시점) ---------- */
+  /* 일시납은 개시 시점이 3년차·5년차·만 55세·10년차로 정해져 있다. 목표 은퇴 나이에 가장 가까운 시점을 고른다. */
+  function nearestStartKey(age) {
+    var list = startOptions();
+    var best = list[1] || list[0];
+    var bd = Infinity;
+    list.forEach(function (o) {
+      var d = Math.abs(o.age - Number(age));
+      if (d <= bd) { bd = d; best = o; }
+    });
+    return best.key;
+  }
+
+  function applyCustomer(d) {
+    var c = (d && d.customer) || {};
+    var changed = false;
+    if (c.age !== '' && c.age != null) {
+      var ja = Math.round(Number(c.age));
+      if (ja >= 20 && ja <= 80 && ja !== state.joinAge) { state.joinAge = ja; changed = true; }
+    }
+    if (c.retireAge !== '' && c.retireAge != null) {
+      var key = nearestStartKey(c.retireAge);
+      if (key !== state.start) { state.start = key; changed = true; }
+    }
+    if (!changed) return;
+    if (state.start === 's55' && state.joinAge >= TAX_FREE_AGE) state.start = 's5';
+    syncInputs();
+    renderAll();
+    save();
+  }
+
   /* ---------- 계산 엔진 ---------- */
   /* 연금계수(%) — 삼성생명 계산기 실측 3점을 잇는 직선 보간. 46세 2.52 / 51세 3.72 / 56세 4.46 */
   function factor(age) {
@@ -236,6 +267,10 @@
         state.start = b.dataset.start;
         renderAll();
         save();
+        var o = startOpt();
+        if (window.APP_CUSTOMER && window.APP_CUSTOMER.update) {
+          window.APP_CUSTOMER.update({ retireAge: o.age }, 'lumpsum');
+        }
       });
     });
     var note = $('#lsStartNote');
@@ -791,6 +826,9 @@
           if (state.start === 's55' && v >= TAX_FREE_AGE) state.start = 's5';
           renderStart(); renderSummary(); renderCards(); renderTable(); renderTax(); renderWithdraw(); renderVs();
           save();
+          if (window.APP_CUSTOMER && window.APP_CUSTOMER.update) {
+            window.APP_CUSTOMER.update({ age: v }, 'lumpsum');
+          }
         }
       });
     }
@@ -816,11 +854,21 @@
     }
     // 탭 ① 상품이 바뀌면 나란히 비교표도 다시 그린다
     document.addEventListener('pension:plans-changed', function () { renderVs(); });
+    // 탭 ① 상담정보(나이·목표 은퇴 나이)가 바뀌면 가입나이·개시 시점을 맞춘다
+    if (window.APP_CUSTOMER && window.APP_CUSTOMER.on) {
+      window.APP_CUSTOMER.on(function (d) {
+        if (!d || d.origin === 'lumpsum') return;
+        applyCustomer(d);
+      });
+    }
   }
 
   function init() {
     if (!$('#tab-lumpsum')) return;
     bind();
+    if (window.APP_CUSTOMER && window.APP_CUSTOMER.get) {
+      applyCustomer({ origin: 'init', customer: window.APP_CUSTOMER.get() });
+    }
     syncInputs();
     renderAll();
     renderRules();
@@ -836,7 +884,8 @@
         var pl = payoutOf(p, o);
         return pl ? { monthly: pl.monthly, annual: pl.annual, acc: pl.acc, source: pl.source, opt: o } : null;
       },
-      factor: factor
+      factor: factor,
+      applyCustomer: applyCustomer
     };
   }
 
