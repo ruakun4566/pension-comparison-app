@@ -10,7 +10,7 @@
  * 응답 형식은 window.APP_SYNC_STATUS 하나이며, 값이 없거나 파일을 못 읽어도 앱은 그대로 동작합니다.
  */
 window.APP_SYNC_STATUS = {
-  lastChecked: '2026-11-30',
+  lastChecked: '2026-12-07',
   needsUpdate: false,
   updatedAt: '',
   summary: '',
