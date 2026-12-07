@@ -832,7 +832,8 @@ def main():
             lp.wait_for_timeout(700)
 
             check("백데이터 배지 표시", lp.locator("#syncBar").is_visible())
-            check("백데이터 확인일만 작게 표기", "백데이터 확인 2026-11-30" in txt(lp, "#syncBar"), txt(lp, "#syncBar"))
+            last_checked = lp.evaluate("() => (window.APP_SYNC_STATUS || {}).lastChecked || ''")
+            check("백데이터 확인일만 작게 표기", bool(last_checked) and ("백데이터 확인 " + last_checked) in txt(lp, "#syncBar"), txt(lp, "#syncBar"))
             check("기본 상태는 경고 아님", "is-alert" not in (lp.get_attribute("#syncBar", "class") or ""))
             lp.evaluate("""() => { window.APP_SYNC_STATUS = { lastChecked:'2026-12-07', needsUpdate:true, updatedAt:'2026-12-07',
                 summary:'탭 ⑥ 확정금리 2건 변경', tabs:[{tab:'monthly',label:'탭 ⑥ 매월 적립형',summary:'요율표 2건'}] };
