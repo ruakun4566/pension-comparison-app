@@ -9,12 +9,12 @@ window.PRESET_DATA = {
   "coverage": {
    "gridPerCompany": 720,
    "gridTotal": 2160,
-   "measuredOk": 834,
+   "measuredOk": 836,
    "ruleNa": 1066,
    "calculatorNa": 165,
-   "pending": 95,
-   "judged": 2065,
-   "percent": 95.6
+   "pending": 93,
+   "judged": 2067,
+   "percent": 95.7
   }
  },
  "companies": {
@@ -483,6 +483,25 @@ window.PRESET_DATA = {
    "annualLow": 449992,
    "annualStd": 599694,
    "monthlyStd": 49974,
+   "basis": "measured"
+  },
+  {
+   "company": "ibk",
+   "product": "무배당 IBK 하이브리드 연금저축보험_2601(GA)",
+   "gender": "남",
+   "joinMan": 15,
+   "joinIns": 16,
+   "start": 80,
+   "term": 5,
+   "premium": 200000,
+   "status": "ok",
+   "reason": "",
+   "queriedAt": "2026-12-09",
+   "refundAtStart": 14458489,
+   "refundBasis": "최저보증이율 가정",
+   "annualLow": 636232,
+   "annualStd": 783533,
+   "monthlyStd": 65294,
    "basis": "measured"
   },
   {
@@ -4035,6 +4054,25 @@ window.PRESET_DATA = {
    "annualLow": 708281,
    "annualStd": 943910,
    "monthlyStd": 78659,
+   "basis": "measured"
+  },
+  {
+   "company": "ibk",
+   "product": "무배당 IBK 하이브리드 연금저축보험_2601(GA)",
+   "gender": "남",
+   "joinMan": 15,
+   "joinIns": 16,
+   "start": 80,
+   "term": 5,
+   "premium": 300000,
+   "status": "ok",
+   "reason": "",
+   "queriedAt": "2026-12-09",
+   "refundAtStart": 22969397,
+   "refundBasis": "최저보증이율 가정",
+   "annualLow": 1010747,
+   "annualStd": 1244756,
+   "monthlyStd": 103730,
    "basis": "measured"
   },
   {
