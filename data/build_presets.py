@@ -214,15 +214,22 @@ def main():
                              r["joinMan"], r["start"], 0 if r["status"] == "ok" else 1))
 
     total = len(JOINS) * len(TERMS) * len(STARTS) * len(PREMIUMS)
+    # 진행률은 3사 720조합 그리드(JOINS×TERMS×STARTS×PREMIUMS) 기준으로만 센다.
+    # 그리드 밖 추가 실측 행(예: iM 보험나이 41·51·61)은 표에는 남기되 진행률 분모·분자에서 뺀다.
+    grid = {(c, j, s, t, p)
+            for c in ("ibk", "kdb", "im")
+            for j in JOINS for s in STARTS for t in TERMS for p in PREMIUMS}
+    grid_rows = [r for r in rows if (r["company"], r["joinMan"], r["start"], r["term"], r["premium"]) in grid]
     coverage = {
         "gridPerCompany": total,
         "gridTotal": total * 3,
-        "measuredOk": sum(1 for r in rows if r["status"] == "ok"),
-        "ruleNa": sum(1 for r in rows if r["status"] == "na" and r.get("basis") == "rule"),
-        "calculatorNa": sum(1 for r in rows if r["status"] == "na" and r.get("basis") == "calculator-refusal"),
-        "pending": total * 3 - len(rows),
+        "measuredOk": sum(1 for r in grid_rows if r["status"] == "ok"),
+        "ruleNa": sum(1 for r in grid_rows if r["status"] == "na" and r.get("basis") == "rule"),
+        "calculatorNa": sum(1 for r in grid_rows if r["status"] == "na" and r.get("basis") == "calculator-refusal"),
+        "extraRowsOutsideGrid": len(rows) - len(grid_rows),
     }
     coverage["judged"] = coverage["measuredOk"] + coverage["ruleNa"] + coverage["calculatorNa"]
+    coverage["pending"] = coverage["gridTotal"] - coverage["judged"]
     coverage["percent"] = round(coverage["judged"] / coverage["gridTotal"] * 100, 1)
 
     meta = dict(old.get("meta", {}))
