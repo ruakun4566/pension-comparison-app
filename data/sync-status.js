@@ -11,14 +11,8 @@
  */
 window.APP_SYNC_STATUS = {
   lastChecked: '2026-12-21',
-  needsUpdate: true,
-  updatedAt: '2026-12-21',
-  summary: '탭 ⑥ KDB비변액 최저월납 20만 → 10만 원 변경',
-  tabs: [
-    {
-      tab: 'monthly',
-      label: '탭 ⑥ 매월 적립형',
-      summary: 'KDB비변액 최저 월보험료 200,000원 → 100,000원 변경'
-    }
-  ]
+  needsUpdate: false,
+  updatedAt: '',
+  summary: '',
+  tabs: []
 };
