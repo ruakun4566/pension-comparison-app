@@ -10,9 +10,15 @@
  * 응답 형식은 window.APP_SYNC_STATUS 하나이며, 값이 없거나 파일을 못 읽어도 앱은 그대로 동작합니다.
  */
 window.APP_SYNC_STATUS = {
-  lastChecked: '2026-12-14',
-  needsUpdate: false,
-  updatedAt: '',
-  summary: '',
-  tabs: []
+  lastChecked: '2026-12-21',
+  needsUpdate: true,
+  updatedAt: '2026-12-21',
+  summary: '탭 ⑥ KDB비변액 최저월납 20만 → 10만 원 변경',
+  tabs: [
+    {
+      tab: 'monthly',
+      label: '탭 ⑥ 매월 적립형',
+      summary: 'KDB비변액 최저 월보험료 200,000원 → 100,000원 변경'
+    }
+  ]
 };
