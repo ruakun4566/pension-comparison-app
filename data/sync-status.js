@@ -11,14 +11,8 @@
  */
 window.APP_SYNC_STATUS = {
   lastChecked: '2026-12-28',
-  needsUpdate: true,
-  updatedAt: '2026-12-28',
-  summary: '탭 ⑥ 원본 필드 5건 추가/변경(IM마스터PRO 최소가입나이 31세, KDB 선지급 공시이율 2.0%·월환산계수 1.010189)',
-  tabs: [
-    {
-      tab: 'monthly',
-      label: '탭 ⑥ 매월 적립형',
-      summary: 'im_master.minEntryAge=31, kdb/kdb_nonvar advDeclaredRate=2.0 · advMonthlyFactor=1.010189'
-    }
-  ]
+  needsUpdate: false,
+  updatedAt: '',
+  summary: '',
+  tabs: []
 };
