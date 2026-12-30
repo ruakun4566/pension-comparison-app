@@ -632,7 +632,7 @@ body[data-tab="intl"] .tabbar { max-width: 1460px; }
 .intl-inputs .field input[type="text"] { font-variant-numeric: tabular-nums; }
 .intl-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(285px, 1fr));
   gap: 14px;
 }
 .intl-card {
@@ -719,6 +719,43 @@ body[data-tab="intl"] .tabbar { max-width: 1460px; }
 .nodata span { font-size: 11px; color: #b45309; line-height: 1.5; }
 .intl-card .btn-add { margin-top: auto; justify-content: center; }
 .intl-rec { font-size: 10.5px; color: var(--muted); line-height: 1.45; margin: 0; }
+.intl-card.comp-chubb_mc { border-top-color: #5A6B8C; }
+.intl-card.comp-chubb_blossom { border-top-color: #6C5FC7; }
+#intlQuarterLabel { font-size: 13.5px; letter-spacing: -.01em; }
+#intlRatioLabel { font-size: 14px; }
+.ratio-line {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  border-top: 1px dashed #cbd5e1; padding-top: 7px;
+  font-size: 10.5px; color: var(--muted); font-weight: 700;
+}
+.ratio-line b { font-size: 11px; font-weight: 900; color: #334155; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.intl-summary em { font-style: normal; font-weight: 600; color: var(--muted); font-size: 10.5px; }
+.yield-table td.g { color: #64748b; }
+.intl-disc {
+  margin-top: 16px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 14px;
+  padding: 12px 14px;
+}
+.intl-disc > summary {
+  cursor: pointer; list-style: none; font-size: 13px; font-weight: 800; color: #475569;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.intl-disc > summary::-webkit-details-marker { display: none; }
+.intl-disc > summary small { font-weight: 600; color: #94a3b8; font-size: 11px; }
+.intl-disc[open] > summary { margin-bottom: 12px; }
+.disc-badge {
+  display: inline-block; font-size: 10.5px; font-weight: 900; letter-spacing: .02em;
+  color: #475569; background: #e2e8f0; border: 1px solid #cbd5e1; border-radius: 6px; padding: 2px 7px;
+}
+.intl-card.is-discontinued {
+  border-top-color: #94a3b8;
+  background: #f8fafc;
+  box-shadow: none;
+  filter: grayscale(.55);
+  opacity: .92;
+}
+.intl-card.is-discontinued .intl-card-head h3 { color: #475569; }
+.intl-card.is-discontinued .intl-total > b { color: #475569; }
+.disc-note { font-size: 10.5px; color: #64748b; font-weight: 700; margin: 0; text-align: center; }
 
 /* ---------- 탭 3 ---------- */
 .ita-inputs {

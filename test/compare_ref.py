@@ -1,5 +1,8 @@
 """원본 사이트(ref.json)와 통합 웹앱의 계산 결과를 1:1 대조한다.
 
+※ 탭 ②(해외 유배당)는 2026-12-30 부터 2026년 4Q FAINBRIDGE PDF 원문 기반으로 바뀌어
+   구 시뮬레이터(ref.json 의 gfp)와 더 이상 대조하지 않는다 — 탭 ② 검증은 `test/verify_intl_2026q4.py` 가 맡는다.
+
 사용:
   LD_LIBRARY_PATH=... PLAYWRIGHT_BROWSERS_PATH=... python3 test/compare_ref.py
 """
@@ -46,51 +49,6 @@ def cmp(name, got, want, tol=1):
         fails.append(f"{name}: got={got} want={want}")
 
 
-def set_intl(page, term, premium, prepay, withdrawal, mode="forward", budget=None):
-    page.click('[data-tab="intl"]')
-    page.wait_for_timeout(200)
-    page.click('#intlMode [data-mode="%s"]' % mode)
-    page.click('#intlRateMode [data-rate="manual"]')
-    page.fill("#intlRateManual", "1,350")
-    page.dispatch_event("#intlRateManual", "input")
-    if mode == "forward":
-        page.fill("#intlPremium", str(premium))
-        page.dispatch_event("#intlPremium", "input")
-    else:
-        page.fill("#intlBudget", str(budget))
-        page.dispatch_event("#intlBudget", "input")
-    page.click('#intlTerm [data-term="%d"]' % term)
-    if prepay:
-        page.check("#intlPrepay")
-    else:
-        page.uncheck("#intlPrepay")
-    page.select_option("#intlWithdrawal", withdrawal)
-    page.wait_for_timeout(350)
-
-
-def card_state(page, cid):
-    out = page.evaluate("""(cid) => {
-        const c = document.querySelector('.intl-card[data-company="' + cid + '"]');
-        if (!c) return null;
-        const g = (k) => { const e = c.querySelector('[data-k="' + k + '"]'); return e ? e.innerText.trim() : null; };
-        const rows = Array.from(c.querySelectorAll('.yield-table tbody tr')).map(tr => ({
-            year: tr.getAttribute('data-year'),
-            acc: (tr.querySelector('[data-k^="acc-"]') || {}).innerText || null,
-            sv: (tr.querySelector('[data-k^="sv-"]') || {}).innerText || null,
-            total: (tr.querySelector('[data-k^="total-"]') || {}).innerText || null,
-            yield: (tr.querySelector('[data-k^="yield-"]') || {}).innerText || null,
-            irr: (tr.querySelector('[data-k^="irr-"]') || {}).innerText || null,
-        }));
-        return {
-            premium: g('premium'), avg: g('avg'), levy: g('levy'), promo: g('promo'),
-            totalActual: g('totalActual'), nominal: g('nominal'),
-            annualWithdrawal: g('annualWithdrawal'), rows: rows,
-            nodata: !!c.querySelector('.nodata'),
-        };
-    }""", cid)
-    return out
-
-
 def main():
     ref = json.load(open(REF, encoding="utf-8"))
     srv = subprocess.Popen([sys.executable, "-m", "http.server", str(PORT)],
@@ -107,71 +65,7 @@ def main():
             page.goto(BASE, wait_until="networkidle")
             page.wait_for_timeout(500)
 
-            # ---- 탭 2 : 정산 ----
-            for sc in ref["gfp"]:
-                tag = f"tab2 fwd term={sc['term']} premium={sc['premium']} prepay={sc['prepay']} w={sc['withdrawal']}"
-                set_intl(page, sc["term"], sc["premium"], sc["prepay"], sc["withdrawal"])
-                ids = ["generali", "sunlife", "chubb"] + (["axa"] if sc["term"] == 2 else [])
-                assert len(ids) == len(sc["cards"]), (len(ids), len(sc["cards"]))
-                for cid, refcard in zip(ids, sc["cards"]):
-                    got = card_state(page, cid)
-                    if got is None:
-                        fails.append(f"{tag} {cid}: 카드 없음")
-                        continue
-                    data = refcard["data"]
-                    summary = refcard["summary"]
-                    cmp(f"{tag} {cid} premium", money(got["premium"]), money(data[0]))
-                    cmp(f"{tag} {cid} avg", money(got["avg"]), money(data[1]))
-                    cmp(f"{tag} {cid} levy", money(got["levy"]), money(data[2]))
-                    # 실납입액 또는 명목 가입금액
-                    total_line = summary[0]
-                    if "총 실납입액" in total_line:
-                        cmp(f"{tag} {cid} totalActual", money(got["totalActual"]), money(total_line))
-                    else:
-                        cmp(f"{tag} {cid} nominal", money(got["nominal"]), money(total_line))
-                    # 프로모션
-                    promo_line = summary[1]
-                    cmp(f"{tag} {cid} promo", money(got["promo"]), money(promo_line))
-                    # 시점별
-                    for refrow in refcard["rows"]:
-                        year = refrow[0].replace("년", "")
-                        prow = next((r for r in got["rows"] if r["year"] == year), None)
-                        if prow is None:
-                            fails.append(f"{tag} {cid}: {year}년 행 없음")
-                            continue
-                        if sc["withdrawal"] == "none":
-                            cmp(f"{tag} {cid} {year}y sv", money(prow["sv"]), money(refrow[1]))
-                            yparts = refrow[2].split("/")
-                            cmp(f"{tag} {cid} {year}y yield", pct(prow["yield"]), pct(yparts[0]))
-                            cmp(f"{tag} {cid} {year}y irr", pct(prow["irr"]), pct(yparts[1]), tol=0.15)
-                        else:
-                            cmp(f"{tag} {cid} {year}y acc", money(prow["acc"]), money(refrow[1]))
-                            cmp(f"{tag} {cid} {year}y sv", money(prow["sv"]), money(refrow[2]))
-                            cmp(f"{tag} {cid} {year}y total", money(prow["total"]), money(refrow[3]))
-                            yparts = refrow[4].split("/")
-                            cmp(f"{tag} {cid} {year}y yield", pct(prow["yield"]), pct(yparts[0]))
-                            cmp(f"{tag} {cid} {year}y irr", pct(prow["irr"]), pct(yparts[1]), tol=0.15)
-
-            # ---- 탭 2 : 역산 ----
-            for sc in ref["gfp_reverse"]:
-                tag = f"tab2 rev term={sc['term']} budget={sc['budget']} prepay={sc['prepay']}"
-                set_intl(page, sc["term"], None, sc["prepay"], "none", mode="reverse", budget=sc["budget"])
-                ids = ["generali", "sunlife", "chubb"] + (["axa"] if sc["term"] == 2 else [])
-                for cid, refcard in zip(ids, sc["cards"]):
-                    got = card_state(page, cid)
-                    if got is None:
-                        fails.append(f"{tag} {cid}: 카드 없음")
-                        continue
-                    data = refcard["data"]
-                    summary = refcard["summary"]
-                    cmp(f"{tag} {cid} premium", money(got["premium"]), money(data[0]))
-                    cmp(f"{tag} {cid} nominal", money(got["nominal"]), money(summary[0]))
-                    cmp(f"{tag} {cid} promo", money(got["promo"]), money(summary[1]))
-                    for refrow in refcard["rows"]:
-                        year = refrow[0].replace("년", "")
-                        prow = next((r for r in got["rows"] if r["year"] == year), None)
-                        if prow:
-                            cmp(f"{tag} {cid} {year}y sv", money(prow["sv"]), money(refrow[1]))
+            # ---- 탭 2 : 2026년 4Q FAINBRIDGE PDF 기준으로 교체됨 → test/verify_intl_2026q4.py 로 검증 ----
 
             # ---- 탭 3 : ITA ----
             for sc in ref["mm"]:

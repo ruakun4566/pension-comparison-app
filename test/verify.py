@@ -141,42 +141,81 @@ def main():
             check("탭3 패널 표시", page.locator("#tab-ita").is_visible())
             check("탭3 진입 시 탭2 숨김", not page.locator("#tab-intl").is_visible())
 
-            # ============ 3. 탭 2 : 4사 계산 ============
+            # ============ 3. 탭 2 : 해외 유배당 4종 (2026 4Q FAINBRIDGE) ============
             page.click('#tabbar .tab[data-tab="intl"]')
             page.wait_for_timeout(350)
-            check("탭2 카드 4개(2년납)", page.locator(".intl-card").count() == 4)
-            check("탭2 AXA 표시", page.locator('.intl-card[data-company="axa"]').count() == 1)
-            check("Generali 총 실납입액 $96,135",
-                  money_num(txt(page, '.intl-card[data-company="generali"] [data-k="totalActual"]')) == 96135)
-            check("Generali 10년 환급금 $155,296",
+            check("탭2 판매중 카드 4개(2년납)", page.locator("#intlGrid .intl-card").count() == 4)
+            check("탭2 4종 구성",
+                  page.eval_on_selector_all("#intlGrid .intl-card", "els => els.map(e => e.dataset.company)")
+                  == ["generali", "sunlife", "chubb_mc", "chubb_blossom"],
+                  page.eval_on_selector_all("#intlGrid .intl-card", "els => els.map(e => e.dataset.company)"))
+            check("탭2 AXA는 단종 접기 영역",
+                  page.locator('#intlGrid .intl-card[data-company="axa"]').count() == 0
+                  and page.locator("#intlDisc").is_visible() and "단종" in txt(page, "#intlDisc summary"))
+            check("Generali 2년납 선납O 총 실납입액 $96,031",
+                  money_num(txt(page, '.intl-card[data-company="generali"] [data-k="totalActual"]')) == 96031)
+            check("Generali 10년 해약환급금 $155,296",
                   money_num(txt(page, '.intl-card[data-company="generali"] [data-k="sv-10"]')) == 155296)
-            check("Generali 10년 환급률 161.5%",
-                  "161.5%" in txt(page, '.intl-card[data-company="generali"] [data-k="yield-10"]'))
-            check("Generali 10년 IRR 5.2%",
-                  "5.2%" in txt(page, '.intl-card[data-company="generali"] [data-k="irr-10"]'))
-            check("AXA 프로모션 FPDA +$2,000",
-                  money_num(txt(page, '.intl-card[data-company="axa"] [data-k="promo"]')) == 2000)
-            check("2년납 5년 표 6행", page.locator('.intl-card[data-company="chubb"] .yield-table tbody tr').count() == 6)
+            check("Generali 10년 환급률 161.7%",
+                  "161.7%" in txt(page, '.intl-card[data-company="generali"] [data-k="yield-10"]'))
+            check("Generali 10년 IRR 표시",
+                  "%" in txt(page, '.intl-card[data-company="generali"] [data-k="irr-10"]'))
+            check("적용 기준 라벨",
+                  "2026년 4Q FAINBRIDGE 기준 (총 $100,000 대비 비례 환산)" in txt(page, "#intlQuarterLabel"))
+            check("2년납 거치 표 8행(5~80년)",
+                  page.locator('.intl-card[data-company="chubb_mc"] .yield-table tbody tr').count() == 8)
             page.screenshot(path=os.path.join(SHOT, "02-tab2-4사.png"), full_page=True)
 
-            # 선납 해제 → 실납입액 증가
+            # 실납입 기준 전환 — 선납 O → 선납 X → 가입설계서
             before = money_num(txt(page, '.intl-card[data-company="generali"] [data-k="totalActual"]'))
-            page.uncheck("#intlPrepay")
+            page.click('#intlBasis [data-basis="prepayX"]')
             page.wait_for_timeout(300)
             after = money_num(txt(page, '.intl-card[data-company="generali"] [data-k="totalActual"]'))
-            check("선납 해제 시 실납입액 증가", after > before, (before, after))
-            page.check("#intlPrepay")
+            check("선납 X 전환 시 Generali 실납입액 $98,000", after == 98000 and after > before, (before, after))
+            page.click('#intlBasis [data-basis="base"]')
+            page.wait_for_timeout(300)
+            check("가입설계서 기준 실납입액 = $100,000",
+                  money_num(txt(page, '.intl-card[data-company="generali"] [data-k="totalActual"]')) == 100000)
+            page.click('#intlBasis [data-basis="prepayO"]')
             page.wait_for_timeout(250)
 
-            # 5년납 → AXA 제외 3사
+            # 총 보험료 비례 환산 ($100,000 → $50,000 → $200,000)
+            page.fill("#intlPremium", "50,000")
+            page.dispatch_event("#intlPremium", "input")
+            page.wait_for_timeout(300)
+            check("총보험료 50% → 실납입액 절반($48,016)",
+                  money_num(txt(page, '.intl-card[data-company="generali"] [data-k="totalActual"]')) == 48016)
+            check("총보험료 50% → 10년 해약환급금 절반($77,648)",
+                  money_num(txt(page, '.intl-card[data-company="generali"] [data-k="sv-10"]')) == 77648)
+            check("총보험료 50% → 환급률 불변(161.7%)",
+                  "161.7%" in txt(page, '.intl-card[data-company="generali"] [data-k="yield-10"]'))
+            page.fill("#intlPremium", "200,000")
+            page.dispatch_event("#intlPremium", "input")
+            page.wait_for_timeout(300)
+            check("총보험료 200% → 실납입액 2배($192,062)",
+                  money_num(txt(page, '.intl-card[data-company="generali"] [data-k="totalActual"]')) == 192062)
+            check("비례계수 ×2.00 표시", "×2.00" in txt(page, "#intlRatioLabel"))
+            page.fill("#intlPremium", "100,000")
+            page.dispatch_event("#intlPremium", "input")
+            page.wait_for_timeout(300)
+
+            # 5년납 → 판매중 4종 유지(단종 AXA 영역 숨김)
             page.click('#intlTerm [data-term="5"]')
             page.wait_for_timeout(350)
-            check("5년납 카드 3개", page.locator(".intl-card").count() == 3)
-            check("5년납 AXA 제외", page.locator('.intl-card[data-company="axa"]').count() == 0)
-            check("5년납 Generali 실납입액 $221,521",
-                  money_num(txt(page, '.intl-card[data-company="generali"] [data-k="totalActual"]')) == 221521)
-            check("5년납 인출 옵션 라벨 6년말",
-                  "6년말" in page.locator('#intlWithdrawal option[value="5yr"]').inner_text())
+            check("5년납 판매중 카드 4개", page.locator("#intlGrid .intl-card").count() == 4)
+            check("5년납 AXA 단종 영역 숨김", not page.locator("#intlDisc").is_visible())
+            check("5년납 Generali 선납O 실납입액 $88,585",
+                  money_num(txt(page, '.intl-card[data-company="generali"] [data-k="totalActual"]')) == 88585)
+            check("5년납 5년차 말부터 인출 옵션",
+                  "5년차 말부터" in page.locator('#intlWithdrawal option[value="5"]').inner_text())
+            page.select_option("#intlWithdrawal", "5")
+            page.wait_for_timeout(300)
+            check("5년납 Sun Life 10년 인출누적 $30,000",
+                  money_num(txt(page, '.intl-card[data-company="sunlife"] [data-k="acc-10"]')) == 30000)
+            check("5년납 Sun Life 10년 잔여환급금 $96,195",
+                  money_num(txt(page, '.intl-card[data-company="sunlife"] [data-k="sv-10"]')) == 96195)
+            page.select_option("#intlWithdrawal", "none")
+            page.wait_for_timeout(250)
 
             # 역산
             page.click('#intlMode [data-mode="reverse"]')
@@ -187,44 +226,31 @@ def main():
             page.dispatch_event("#intlBudget", "input")
             page.wait_for_timeout(400)
             check("역산 요약 라벨", "목표 총 실납입액" in txt(page, "#intlSummaryLabel"))
-            check("역산 예산 → USD 환산", "148,148" in txt(page, "#intlSummaryValue").replace("$", "").replace(",", "")[:8].replace("148148", "148,148"))
-            check("역산 시 연간보험료 입력 숨김", not page.locator("#intlPremiumWrap").is_visible())
-            check("역산 카드에 명목 가입금액", page.locator('.intl-card[data-company="generali"] [data-k="nominal"]').count() == 1)
+            check("역산 예산 → USD 환산", "148,148" in txt(page, "#intlSummaryValue").replace("$", ""))
+            check("역산 시 총보험료 입력 숨김", not page.locator("#intlPremiumWrap").is_visible())
+            check("역산 카드에 명목 총보험료",
+                  page.locator('.intl-card[data-company="generali"] [data-k="nominal"]').count() == 1)
             page.screenshot(path=os.path.join(SHOT, "03-tab2-역산.png"), full_page=True)
 
             # 정산·2년납·자동환율로 복귀
             page.click('#intlMode [data-mode="forward"]')
             page.click('#intlTerm [data-term="2"]')
             page.click('#intlRateMode [data-rate="auto"]')
-            page.fill("#intlPremium", "50,000")
+            page.fill("#intlPremium", "100,000")
             page.dispatch_event("#intlPremium", "input")
             page.wait_for_timeout(400)
 
-            # ============ 4. 분기 프로모션 수정 ============
-            page.click("#intlQuarterBtn")
-            page.wait_for_selector("#promoDialog[open]")
-            check("프로모션 모달 열림", page.locator("#promoDialog").is_visible())
-            page.select_option("#promoQuarter", "3")
-            page.wait_for_timeout(200)
-            check("3분기 값 로드", page.input_value("#gen-5y-20") == "25")
-            page.fill("#gen-2y-5", "9")
-            page.click("#btnSavePromo")
-            page.wait_for_selector("#promoDialog[open]", state="detached")
-            page.wait_for_timeout(350)
-            check("프로모션 적용 라벨", "2026년 3분기" in txt(page, "#intlQuarterLabel"))
-            check("수정값 표시", "수정값" in txt(page, "#intlQuarterLabel"))
-            check("수정 프로모션 반영(2차년도 9.0%)",
-                  "9.0%" in txt(page, '.intl-card[data-company="generali"] .promo-lbl'))
-
-            page.click("#intlQuarterBtn")
-            page.wait_for_selector("#promoDialog[open]")
-            page.click("#btnPromoReset")
+            # ============ 4. 단종 AXA · 구 프로모션 모달 제거 ============
+            check("분기 프로모션 모달 제거",
+                  page.locator("#promoDialog").count() == 0 and page.locator("#intlQuarterBtn").count() == 0)
+            page.locator("#intlDisc summary").click()
             page.wait_for_timeout(250)
-            page.click("#btnCancelPromo")
-            page.wait_for_selector("#promoDialog[open]", state="detached")
-            page.wait_for_timeout(300)
-            check("기본값 복구", "수정값" not in txt(page, "#intlQuarterLabel"))
-            check("복구 후 기본 할인 -$3,891", money_num(txt(page, '.intl-card[data-company="generali"] [data-k="promo"]')) == 3891)
+            check("AXA 단종 카드 표시",
+                  page.locator('#intlDiscGrid .intl-card[data-company="axa"]').count() == 1
+                  and page.locator('#intlDiscGrid .disc-badge').inner_text() == "단종")
+            check("AXA 단종 카드는 비교표 담기 제외", page.locator('#intlDiscGrid [data-add]').count() == 0)
+            page.locator("#intlDisc summary").click()
+            page.wait_for_timeout(200)
 
             # ============ 5. 비교표에 담기 ============
             page.click('.intl-card[data-company="generali"] [data-add]')
@@ -298,7 +324,7 @@ def main():
             # 5번째는 가득 참 안내
             page.click('#tabbar .tab[data-tab="intl"]')
             page.wait_for_timeout(300)
-            page.click('.intl-card[data-company="chubb"] [data-add]')
+            page.click('.intl-card[data-company="chubb_mc"] [data-add]')
             page.wait_for_timeout(450)
             check("5번째 담기 시 가득 참 토스트", "가득" in txt(page, "#toast"), txt(page, "#toast"))
 
@@ -313,6 +339,7 @@ def main():
 
             # ============ 8. 저장(localStorage) 유지 ============
             page.evaluate("""() => {
+                localStorage.removeItem('ddp-intl-v2');
                 localStorage.setItem('ddp-intl-v1', JSON.stringify({mode:'forward',term:5,premium:150000,budget:100000000,prepay:false,withdrawal:'20yr',rateMode:'auto',rateManual:1350,year:2026,quarter:4}));
                 localStorage.setItem('ddp-ita-v1', JSON.stringify({product:'evo',term:25,monthlyUSD:200,targetRate:15}));
                 localStorage.setItem('ddp-lumpsum-v1', JSON.stringify({principal:200000000,joinAge:52,start:'s3',pick:'ls36',filter:'metro3',channel:'방카'}));
@@ -321,7 +348,9 @@ def main():
             page.wait_for_timeout(600)
             check("새로고침 후 탭1 기본", page.locator("#tab-compare").is_visible())
             st2 = page.evaluate("window.__intlTab.state()")
-            check("탭2 설정 복원", st2["term"] == 5 and st2["premium"] == 150000 and st2["withdrawal"] == "20yr", st2)
+            check("탭2 구버전(ddp-intl-v1) 설정 이전 복원",
+                  st2["term"] == 5 and st2["totalPremium"] == 750000 and st2["basis"] == "prepayX"
+                  and st2["withdrawal"] == "20", st2)
             st3 = page.evaluate("window.__itaTab.state()")
             check("탭3 설정 복원", st3["product"] == "evo" and st3["term"] == 25 and st3["targetRate"] == 15, st3)
             st5 = page.evaluate("window.__lumpsumTab.state()")
@@ -330,7 +359,7 @@ def main():
                   and st5["pick"] == "ls36" and st5["filter"] == "metro3" and st5["channel"] == "방카", st5)
             page.click('#tabbar .tab[data-tab="intl"]')
             page.wait_for_timeout(400)
-            check("복원된 탭2 5년납 3사", page.locator(".intl-card").count() == 3)
+            check("복원된 탭2 5년납 판매중 4종", page.locator("#intlGrid .intl-card").count() == 4)
 
             # ============ 8b. 탭 4 : 국내 3사 대표 프리셋 ============
             page.click('#tabbar .tab[data-tab="preset"]')
@@ -773,7 +802,7 @@ def main():
             mp.wait_for_timeout(500)
             check("모바일 탭2 가로 스크롤 없음", mp.evaluate("document.documentElement.scrollWidth") <= 400,
                   mp.evaluate("document.documentElement.scrollWidth"))
-            check("모바일 탭2 카드 4개", mp.locator(".intl-card").count() == 4)
+            check("모바일 탭2 카드 4개", mp.locator("#intlGrid .intl-card").count() == 4)
             mp.screenshot(path=os.path.join(SHOT, "12-mobile-tab2.png"), full_page=True)
             mp.click('#tabbar .tab[data-tab="ita"]')
             mp.wait_for_timeout(500)
@@ -818,7 +847,8 @@ def main():
             tp.click('#tabbar .tab[data-tab="intl"]')
             tp.wait_for_timeout(400)
             tp.screenshot(path=os.path.join(SHOT, "14-tablet-tab2.png"), full_page=True)
-            check("태블릿 탭2 2열 배치", tp.locator(".intl-card").count() == 4)
+            check("태블릿 탭2 2열 배치", tp.locator("#intlGrid .intl-card").count() == 4
+                  and tp.evaluate("getComputedStyle(document.querySelector('#intlGrid')).gridTemplateColumns.split(' ').length") == 2)
             t.close()
 
             # ============ 12. 백데이터 배지 · 상담정보 전 탭 연동 · ITA 강조 ============
@@ -1095,7 +1125,7 @@ def main():
             qp.click('#tabbar .tab[data-tab="compare"]')
             qp.wait_for_timeout(400)
             intl_btns = [b.replace("\n", " ") for b in qp.locator('#quickAdd .qa-btn[data-src="intl"]').all_inner_texts()]
-            check("5년납이면 탭② 버튼 3사(AXA 제외)", len(intl_btns) == 3, intl_btns)
+            check("5년납이면 탭② 버튼 4종(판매중 4종)", len(intl_btns) == 4, intl_btns)
             check("5년납 라벨 반영", all("5년납" in b for b in intl_btns), intl_btns)
             qp.locator('#quickAdd .qa-btn[data-src="intl"]').first.click()
             qp.wait_for_timeout(450)

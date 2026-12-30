@@ -1,13 +1,13 @@
 /* 든든파트너스 연금 비교 대시보드 — 데이터
  * 1) PENSION_PRESETS : 탭 1 샘플 프리셋 (수치는 화면 구성용 예시값)
- * 2) INTL_PROMO_DB   : 탭 2 해외 유배당 4사 분기 프로모션 백데이터
- * 3) INTL_META       : 탭 2 4사 상품 메타(특징 태그·추천 대상)
+ * 2) INTL_META       : 탭 2 해외 유배당 4종(+단종 AXA) 상품 메타(특징 태그·추천 대상)
+ *    ※ 2026년 4Q 백데이터는 data/intl-2026q4.js (window.INTL_DATA_2026Q4)
  * 4) ITA_PRODUCTS    : 탭 3 글로벌 자산(ITA) 상품 정의
  *
- * 2)·4)의 계산식과 수치는 기존 두 시뮬레이터
- *   · 글로벌 유배당저축 프로모션 예시표 (global-financial-plan)
+ * 4)의 계산식과 수치는 기존 시뮬레이터
  *   · 글로벌 자산 계산기 (makemoney-cal)
  * 의 공개 스크립트에서 그대로 옮긴 것입니다. 임의로 추정한 값이 아닙니다.
+ * 2) 탭 2 백데이터는 2026년 4Q FAINBRIDGE PDF 원문 값입니다(임의 추정값 없음).
  */
 window.PENSION_PRESETS = [
   {
@@ -80,59 +80,12 @@ window.PENSION_PRESETS = [
   }
 ];
 
-/* ---------------------------------------------------------------
- * 탭 2 · 해외 유배당 4사 분기 프로모션 DB (원본 promoDB 이식)
- * gen2y/gen5y/sun2y/sun5y/axa2y : 가입금액 구간별 보너스 %
- * genPrepay/sunPrepay/chubbPrepay : 선납(Pre-payment) 이자율 %
- * ------------------------------------------------------------- */
-window.INTL_PROMO_DB = {
-  '2026-1': {
-    gen2y: { t50: 4.0, t5: 3.0, base: 2.0 },
-    gen5y: { t20: 23.0, base: 18.0 },
-    genPrepay: 4.1,
-    sun2y: { t10: 5.0, base: 2.2 },
-    sun5y: { t100: 30.0, t20: 29.0, t10: 27.0, t5: 25.0, t3: 19.0, base: 13.0 },
-    sunPrepay: { y1: 5.0, y2: 4.3 },
-    chubb2y: 12.0, chubb2yAdd: 0, chubb5y: 10.0, chubbPrepay: 5.0,
-    axa2y: { t20: 0, base: 0 }
-  },
-  '2026-2': {
-    gen2y: { t50: 5.0, t5: 4.0, base: 2.0 },
-    gen5y: { t20: 25.0, base: 20.0 },
-    genPrepay: 4.1,
-    sun2y: { t10: 4.5, base: 2.0 },
-    sun5y: { t100: 30.0, t20: 28.0, t10: 26.0, t5: 23.0, t3: 18.0, base: 12.0 },
-    sunPrepay: { y1: 5.0, y2: 4.3 },
-    chubb2y: 12.0, chubb2yAdd: 0, chubb5y: 10.0, chubbPrepay: 4.0,
-    axa2y: { t20: 0, base: 0 }
-  },
-  '2026-3': {
-    gen2y: { t50: 5.0, t5: 4.0, base: 2.0 },
-    gen5y: { t20: 25.0, base: 20.0 },
-    genPrepay: 4.1,
-    sun2y: { t20: 5.0, t10: 5.0, base: 2.0 },
-    sun5y: { t100: 30.0, t20: 28.0, t10: 26.0, t5: 23.0, t3: 18.0, base: 12.0 },
-    sunPrepay: { y1: 5.0, y2: 4.3 },
-    chubb2y: 10.0, chubb2yAdd: 3.71, chubb5y: 10.0, chubbPrepay: 4.0, chubb5yPrepay: 4.0,
-    axa2y: { t20: 8.0, base: 4.0 }
-  },
-  '2026-4': {
-    gen2y: { t50: 5.0, t5: 4.0, base: 2.0 },
-    gen5y: { t20: 25.0, base: 20.0 },
-    genPrepay: 4.1,
-    sun2y: { t20: 5.0, t10: 4.5, base: 2.0 },
-    sun5y: { t100: 30.0, t20: 28.0, t10: 26.0, t5: 23.0, t3: 18.0, base: 12.0 },
-    sunPrepay: { y1: 5.0, y2: 4.3 },
-    chubb2y: 10.0, chubb2yAdd: 0, chubb5y: 10.0, chubbPrepay: 8.0, chubb5yPrepay: 4.0,
-    axa2y: { t20: 8.0, base: 4.0 }
-  }
-};
-
-/* 4사 상품 메타 — 비교표에 담을 때 특징 태그·추천 대상으로 사용 */
+/* 4종 + 단종 AXA 상품 메타 — 카드 제목·비교표 담기 태그·추천 대상 */
 window.INTL_META = {
   generali: {
     name: 'Generali',
-    product: 'Lion Achiever Elite',
+    product: 'LionAchiever Elite',
+    quickLabel: 'Generali',
     color: '#C9A24D',
     tags: ['해외유배당', '달러자산', '2·5년납'],
     recommend: '세계 3대 보험사 신용등급과 장기 배당 적립을 함께 보려는 고객'
@@ -140,23 +93,35 @@ window.INTL_META = {
   sunlife: {
     name: 'Sun Life',
     product: 'SunJoy Global II',
+    quickLabel: 'Sun Life',
     color: '#2E7D6F',
     tags: ['해외유배당', '달러자산', '인출설계'],
-    recommend: '5년말 인출 설계와 장기 현금흐름을 중시하는 고객'
+    recommend: '5년차 말부터 인출 설계와 장기 현금흐름을 중시하는 고객'
   },
-  chubb: {
+  chubb_mc: {
     name: 'CHUBB',
-    product: 'MyLegacy Plan V',
+    product: 'MyLegacy Multi-Currency',
+    quickLabel: 'CHUBB Multi-Currency',
     color: '#5A6B8C',
-    tags: ['해외유배당', '달러자산', '프로모션'],
-    recommend: '초기 보너스 할인을 최대한 끌어올려 실납입을 줄이려는 고객'
+    tags: ['해외유배당', '달러자산', '멀티커런시'],
+    recommend: '초기 보너스 할인으로 실납입을 낮추면서 2년납·5년납을 함께 설계하려는 고객'
+  },
+  chubb_blossom: {
+    name: 'CHUBB',
+    product: 'MyLegacy V - Blossom',
+    quickLabel: 'CHUBB Blossom',
+    color: '#6C5FC7',
+    tags: ['해외유배당', '달러자산', '5년납 할인'],
+    recommend: '실납입 할인폭이 가장 큰 5년납 설계와 장기 인출을 함께 보려는 고객'
   },
   axa: {
     name: 'AXA',
     product: 'WealthAhead II',
+    quickLabel: 'AXA',
     color: '#A25C4A',
-    tags: ['해외유배당', '달러자산', '2년납 전용', 'FPDA'],
-    recommend: '2년납 단기 완납 후 거치·5년말 인출을 원하는 고객'
+    discontinued: true,
+    tags: ['해외유배당', '달러자산', '2년납 전용', '단종'],
+    recommend: '단종 상품 — 과거 2년납 자료 참고용'
   }
 };
 
